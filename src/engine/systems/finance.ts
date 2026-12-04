@@ -1,7 +1,7 @@
-import { companyById, invoiceById } from '../lookup';
+import { companyById, invoiceById, projectById } from '../lookup';
 // Moteur économique : facturation, encaissements, prêts, indicateurs, valorisation.
-import type { ActionResult, GameState, Invoice, LedgerCategory } from '../types';
-import { book, chance, clamp, currentMonth, eur, gauss, notify, randRange, round, uid } from '../core';
+import type { ActionResult, GameState, Invoice, LedgerCategory, MonthRecord } from '../types';
+import { book, chance, clamp, currentMonth, entityMonth, eur, gauss, notify, randRange, round, uid } from '../core';
 import { PREMISES_MAP } from '../data/premises';
 import { SECTOR_MAP } from '../data/sectors';
 import { DIFFICULTY_INFO } from '../data/world';
@@ -39,6 +39,7 @@ export function issueInvoice(s: GameState, companyId: string, amount: number, la
   // chiffre d'affaires = facturation (et non encaissement)
   const m = currentMonth(s);
   m.revenue += amount;
+  entityMonth(s, projectId ? projectById(s, projectId)?.siteId : undefined).revenue += amount;
   s.stats.totalRevenue += amount;
   (inv as any).category = category;
   return inv;
@@ -171,6 +172,8 @@ export function monthlyFixedCosts(s: GameState) {
 export function payMonthlyCosts(s: GameState) {
   const c = monthlyFixedCosts(s);
   book(s, -round(c.rent), 'Loyers', 'Loyers des locaux');
+  for (const x of s.sites) entityMonth(s, x.id).rent += x.rent;
+  entityMonth(s).rent += Math.max(0, round(c.rent) - s.sites.reduce((a, x) => a + x.rent, 0));
   book(s, -round(c.maintenance), 'Entretien', 'Entretien des locaux');
   book(s, -round(c.utilities), 'Électricité', 'Énergie et charges');
   book(s, -round(c.software), 'Logiciels', 'Abonnements logiciels et hébergement');
@@ -185,7 +188,7 @@ export function payMonthlyCosts(s: GameState) {
 
 export function paySalaries(s: GameState) {
   let gross = 0;
-  for (const e of s.employees) { if (e.isFounder) { e.accrued = 0; continue; } gross += e.accrued; e.accrued = 0; }
+  for (const e of s.employees) { if (e.isFounder) { e.accrued = 0; continue; } gross += e.accrued; entityMonth(s, e.siteId).salaries += e.accrued; e.accrued = 0; }
   gross = round(gross);
   if (gross > 0) {
     book(s, -round(gross / (1 + EMPLOYER_CHARGES)), 'Salaires', 'Salaires du mois');
@@ -204,6 +207,13 @@ export function yearlyTax(s: GameState, year: number) {
   notify(s, `Exercice ${year} : bénéfice ${eur(profit)}, impôt sur les sociétés ${eur(tax)}.`, 'info', 'finance');
 }
 
+/** Charges d'exploitation d'un mois (hors capital, emprunts, investissements et résultat des filiales) */
+export function operatingCosts(m: MonthRecord) {
+  let costs = 0;
+  for (const [cat, v] of Object.entries(m.byCategory) as [LedgerCategory, number][]) if (v < 0 && !NON_PROFIT_CATS.includes(cat) && cat !== 'Filiales') costs += -v;
+  return costs;
+}
+
 export function closeMonth(s: GameState) {
   const m = currentMonth(s);
   let costs = 0;
@@ -213,6 +223,7 @@ export function closeMonth(s: GameState) {
   const otherRev = OTHER_INCOME.reduce((a, c) => a + Math.max(0, m.byCategory[c] ?? 0), 0);
   m.profit = round(m.revenue + otherRev - costs);
   m.cashEnd = s.cash; m.headcount = s.employees.length; m.reputation = s.reputation;
+  if (s.sites.length) { entityMonth(s).headcount = 0; for (const x of s.sites) entityMonth(s, x.id).headcount = 0; for (const e of s.employees) entityMonth(s, e.siteId).headcount++; }
 }
 
 // ── Indicateurs (calculés à partir des vraies données) ──

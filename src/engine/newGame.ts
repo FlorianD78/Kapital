@@ -1,5 +1,6 @@
 // Création d'une nouvelle partie.
 import { defaultWealth } from './systems/wealth';
+import { normalizeSite } from './systems/agencies';
 import { defaultSocial } from './systems/social';
 import { compactState } from './compact';
 import type { CompanyIdentity, DelegationRules, Difficulty, Employee, GameState, Logo, SectorId } from './types';
@@ -74,6 +75,7 @@ export function migrate(raw: any): GameState {
   const s = raw as GameState;
   s.pendingReferrals ??= []; s.lastUpsell ??= {}; s.offers ??= []; s.techBonus ??= { speed: 0, quality: 0, reputation: 0 };
   for (const m of s.months) m.subsRevenue ??= 0;
+  s.sites = (s.sites ?? []).map(normalizeSite); for (const sub of s.subsidiaries ?? []) sub.history ??= [];
   s.delegation ??= defaultDelegation(); s.delegationLog ??= [];
   s.wealth = { ...defaultWealth(), ...(s.wealth ?? {}) };
   { const rh = s.delegation.rh as any; rh.mode ??= Object.keys(rh.targets ?? {}).length ? 'cibles' : 'charge'; rh.loadMax ??= 85; rh.streak ??= {}; rh.lastStaffAlert ??= -99; rh.social = { ...defaultSocial(), ...(rh.social ?? {}) }; }

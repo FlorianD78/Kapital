@@ -9,6 +9,7 @@ import { employeeFromCandidate, makeCandidate, marketSalary } from '../generator
 import { isActive, paceFactors, releaseTeam } from './projects';
 import { can, gateMessage } from './progression';
 import { handleResignation } from './social';
+import { siteSatisfaction } from './agencies';
 
 const LEVELS: Level[] = ['junior', 'confirmé', 'senior', 'expert'];
 
@@ -25,16 +26,25 @@ export function recruitmentCost(s: GameState, channel: RecruitCampaign['channel'
   return round(ch.fixed * (0.6 + days / 25), 100);
 }
 
-export function startRecruitment(s: GameState, role: string, level: Level, positions: number, channel: RecruitCampaign['channel'], days: number): ActionResult {
+export function startRecruitment(s: GameState, role: string, level: Level, positions: number, channel: RecruitCampaign['channel'], days: number, opts: { siteId?: string; international?: boolean } = {}): ActionResult {
   if (!ALL_ROLES[role]) return { ok: false, error: 'Métier inconnu.' };
-  const active = s.recruitments.filter(r => r.endDay >= s.day).length;
-  if (active >= hrCapacity(s)) return { ok: false, error: `Capacité RH saturée (${active} campagne(s) en cours). Recrutez un·e chargé·e RH pour en mener davantage.` };
-  const cost = recruitmentCost(s, channel, days);
+  if (opts.international && !s.internationalUnlocked) return { ok: false, error: 'Le recrutement international nécessite l\'expansion internationale.' };
+  if (opts.siteId && !s.sites.some(x => x.id === opts.siteId)) return { ok: false, error: 'Agence introuvable.' };
+  const site = opts.siteId ? s.sites.find(x => x.id === opts.siteId) : undefined;
+  if (site?.directorId) {
+    // un directeur d'agence mène ses propres campagnes (2 à la fois), hors capacité du service RH du siège
+    const mine = s.recruitments.filter(r => r.endDay >= s.day && r.siteId === site.id).length;
+    if (mine >= 2) return { ok: false, error: `L'agence de ${site.city} mène déjà 2 campagnes.` };
+  } else {
+    const active = s.recruitments.filter(r => r.endDay >= s.day && !(r.siteId && s.sites.find(x => x.id === r.siteId)?.directorId)).length;
+    if (active >= hrCapacity(s)) return { ok: false, error: `Capacité RH saturée (${active} campagne(s) en cours). Recrutez un·e chargé·e RH pour en mener davantage.` };
+  }
+  const cost = round(recruitmentCost(s, channel, days) * (opts.international ? 1.6 : 1), 100);
   if (s.cash < cost) return { ok: false, error: `Trésorerie insuffisante (${eur(cost)}).` };
   if (cost) book(s, -cost, 'Recrutement', `Campagne de recrutement ${roleName(role)}`);
-  const c: RecruitCampaign = { id: uid(s, 'rc'), role, level, positions: clamp(positions, 1, 20), channel, startDay: s.day, endDay: s.day + days, cost, candidatesFound: 0, hired: 0 };
+  const c: RecruitCampaign = { id: uid(s, 'rc'), role, level, positions: clamp(positions, 1, 20), channel, startDay: s.day, endDay: s.day + days, cost, candidatesFound: 0, hired: 0, siteId: opts.siteId, international: opts.international || undefined };
   s.recruitments.push(c);
-  return { ok: true, id: c.id, message: `Recrutement lancé : ${positions} poste(s) de ${roleName(role)} (${LEVEL_INFO[level].label}) pendant ${days} jours.` };
+  return { ok: true, id: c.id, message: `Recrutement lancé : ${positions} poste(s) de ${roleName(role)} (${LEVEL_INFO[level].label}) pendant ${days} jours${site ? ` pour l'agence de ${site.city}` : ''}${opts.international ? ', vivier international' : ''}.` };
 }
 
 function recruitmentTick(s: GameState) {
@@ -42,12 +52,14 @@ function recruitmentTick(s: GameState) {
   for (const r of s.recruitments) {
     if (r.endDay < s.day) continue;
     const ch = CHANNELS[r.channel];
-    const lambda = ch.rate * (1 + 0.4 * hr) * Math.sqrt(r.positions) * (0.75 + s.reputation / 200) * (s.priority === 'croissance' ? 1.1 : 1) * (isWorkday(s.day) ? 1.25 : 0.4);
+    const lambda = (r.international ? 1.5 : 1) * ch.rate * (1 + 0.4 * hr) * Math.sqrt(r.positions) * (0.75 + s.reputation / 200) * (s.priority === 'croissance' ? 1.1 : 1) * (isWorkday(s.day) ? 1.25 : 0.4);
     const n = poisson(s, lambda * (r.level === 'expert' ? 0.5 : r.level === 'senior' ? 0.75 : 1));
     for (let i = 0; i < n; i++) {
       const idx = LEVELS.indexOf(r.level);
       const level = weighted(s, [[LEVELS[Math.max(0, idx - 1)], 0.2], [r.level, 0.7], [LEVELS[Math.min(3, idx + 1)], 0.1]] as [Level, number][]);
-      const cand = makeCandidate(s, r.id, r.role, level, ch.qualityBonus + hr * 2, s.day + randInt(s, 10, 25));
+      const cand = makeCandidate(s, r.id, r.role, level, ch.qualityBonus + hr * 2 + (r.international ? 8 : 0), s.day + randInt(s, 10, 25));
+      // vivier international : plus de profils et de meilleurs niveaux, mais préavis, relocalisation et prétentions plus élevés
+      if (r.international) { cand.international = true; cand.noticeDays += 20; cand.expectedSalary = round(cand.expectedSalary * 1.06, 500); }
       s.candidates.push(cand);
       r.candidatesFound++;
     }
@@ -97,9 +109,20 @@ function resolveOffer(s: GameState, id: string) {
   if (chance(s, p)) {
     const arrival = s.day + (c.noticeDays > 7 ? randInt(s, Math.round(c.noticeDays / 2), c.noticeDays) : c.noticeDays);
     const e = employeeFromCandidate(s, c, c.offer!.salary, arrival);
+    const camp = s.recruitments.find(r => r.id === c.campaignId); if (camp) camp.hired++;
+    if (camp?.siteId && s.sites.some(x => x.id === camp.siteId)) e.siteId = camp.siteId;
+    else if (s.sites.length && s.employees.filter(x => !x.siteId).length >= s.premises.desks) {
+      // siège plein : la recrue s'installe dans une agence sans directeur qui a de la place
+      const free = s.sites.find(x => !x.directorId && s.employees.filter(y => y.siteId === x.id).length < x.desks);
+      if (free) e.siteId = free.id;
+    }
+    if (c.international) {
+      const abroad = s.sites.find(x => x.id === e.siteId)?.international;
+      if (!abroad) book(s, -6000, 'Recrutement', `Relocalisation de ${fullName(c)}`);
+      e.history.push({ day: s.day, text: abroad ? 'Recrutement local à l\'étranger' : 'Recrutement international (relocalisation)' });
+    }
     s.employees.push(e);
     c.status = 'accepté';
-    const camp = s.recruitments.find(r => r.id === c.campaignId); if (camp) camp.hired++;
     s.stats.hires++;
     notify(s, `${fullName(c)} accepte votre offre (${roleName(c.role)}) — arrivée le ${new Date(Date.UTC(2027, 0, 4) + arrival * 864e5).toLocaleDateString('fr-FR', { timeZone: 'UTC' })}.`, 'succès', 'rh', { view: 'rh' });
   } else {
@@ -225,6 +248,7 @@ export function fire(s: GameState, id: string): ActionResult {
 }
 
 export function removeEmployee(s: GameState, e: Employee) {
+  for (const x of s.sites) if (x.directorId === e.id) x.directorId = undefined;
   for (const pid of e.assignments) { const p = projectById(s, pid); if (p) p.assigned = p.assigned.filter(x => x !== e.id); }
   for (const p of s.projects) if (p.pmId === e.id) p.pmId = undefined;
   s.employees = s.employees.filter(x => x.id !== e.id);
@@ -305,11 +329,12 @@ export function satisfactionTarget(s: GameState, e: Employee) {
   const market = marketSalary(s, e.role, e.level, e.skill);
   const heads = s.employees.length;
   const desks = s.premises.desks + s.sites.reduce((a, x) => a + x.desks, 0);
-  let t = 60 + clamp((e.salary / market - 1) * 90, -30, 18) + (s.premises.comfort - 3) * 6
-    + (s.premises.rooms.some(r => r.type === 'repos') ? 3 : -2) + Math.min(8, s.budgets.bienEtre / Math.max(1, heads) / 12)
+  const atSite = !!e.siteId && s.sites.some(x => x.id === e.siteId);
+  let t = 60 + clamp((e.salary / market - 1) * 90, -30, 18)
+    + (atSite ? siteSatisfaction(s, e) : (s.premises.comfort - 3) * 6 + (s.premises.rooms.some(r => r.type === 'repos') ? 3 : -2)) + Math.min(8, s.budgets.bienEtre / Math.max(1, heads) / 12)
     - Math.max(0, e.fatigue - 50) * 0.45 + (s.workHours === 45 ? -9 : s.workHours === 39 ? -2 : 0) + (s.remoteWork ? 3 : 0)
-    - (s.premises.rooms.length && Math.max(...s.premises.rooms.map(r => r.floor)) >= 2 && !s.premises.elevator ? 4 : 0)
-    - (heads > desks && !s.remoteWork ? 8 : 0) + (e.isHead ? 5 : 0) - Math.max(0, (s.day - e.lastRaiseDay) / 365 - 1) * 6
+    - (!atSite && s.premises.rooms.length && Math.max(...s.premises.rooms.map(r => r.floor)) >= 2 && !s.premises.elevator ? 4 : 0)
+    - (heads > desks && !s.remoteWork ? 8 : 0) + (e.isHead || (atSite && s.sites.some(x => x.directorId === e.id)) ? 5 : 0) - Math.max(0, (s.day - e.lastRaiseDay) / 365 - 1) * 6
     + (s.costPlanUntil > s.day ? -5 : 0) + (s.priority === 'rentabilité' ? -3 : 0);
   return clamp(t, 0, 100);
 }

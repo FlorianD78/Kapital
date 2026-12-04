@@ -1,6 +1,6 @@
 // Moteur de simulation quotidienne : orchestre tous les systèmes, jour après jour.
 import type { GameState } from './types';
-import { clamp, currentMonth, eur, monthIndex, notify, yearOf } from './core';
+import { clamp, currentMonth, eur, isWorkday, monthIndex, notify, yearOf } from './core';
 import { closeMonth, metrics, payLoans, payMonthlyCosts, paySalaries, processInvoices, yearlyTax } from './systems/finance';
 import { monthlyRecurring, workProjects } from './systems/projects';
 import { dailyStaff } from './systems/hr';
@@ -9,6 +9,7 @@ import { rollEvents } from './systems/events';
 import { checkObjectives, checkTier } from './systems/progression';
 import { monthlySubsidiaries, processInitiatives } from './systems/strategy';
 import { runDelegation } from './systems/delegation';
+import { runAgencies } from './systems/agencies';
 import { compactState } from './compact';
 import { dailyWealth, monthlyWealth, yearlyWealth } from './systems/wealth';
 
@@ -36,6 +37,7 @@ export function advanceDay(s: GameState) {
 
   dailyStaff(s);
   runDelegation(s);
+  if (s.sites.length && isWorkday(s.day)) runAgencies(s);
   workProjects(s);
   dailyCommercial(s);
   processInvoices(s);

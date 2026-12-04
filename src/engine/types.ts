@@ -70,6 +70,7 @@ export interface Candidate {
   status: 'disponible' | 'entretien' | 'offre' | 'accepté' | 'refusé' | 'parti';
   expiresDay: number;
   noticeDays: number;
+  international?: boolean;   // candidat venu de l'étranger (relocalisation)
 }
 
 export interface RecruitCampaign {
@@ -77,6 +78,8 @@ export interface RecruitCampaign {
   channel: 'réseau' | 'annonce' | 'jobboard' | 'cabinet';
   startDay: number; endDay: number; cost: number;
   candidatesFound: number; hired: number;
+  siteId?: string;           // recrutement pour une agence
+  international?: boolean;   // vivier international
 }
 
 export interface Training {
@@ -174,6 +177,7 @@ export type ProjectStatus =
 
 export interface Project {
   id: string; name: string; companyId: string; opportunityId: string;
+  siteId?: string;           // agence qui porte le projet (siège si absent)
   description: string; type: string;
   contractAmount: number; estimatedCost: number;
   startDay: number; dueDay: number; difficulty: number;
@@ -227,6 +231,13 @@ export interface MonthRecord {
   cashEnd: number; headcount: number; reputation: number;
   profit: number;          // résultat (CA - charges hors capital/emprunt)
   subsRevenue: number;     // CA des filiales (consolidé)
+  bySite?: Record<string, EntityMonth>;   // « hq » = siège
+}
+
+/** Compte de résultat direct d'un établissement sur un mois */
+export interface EntityMonth {
+  revenue: number; salaries: number; rent: number; purchases: number; headcount: number;
+  transfer?: number;   // salariés mis à disposition : + coût reçu d'un autre établissement, − coût refacturé
 }
 
 export interface Loan {
@@ -242,7 +253,24 @@ export interface Premises {
   rooms: Room[]; elevator: boolean; movingTo?: { typeId: number; buy: boolean; day: number };
 }
 
-export interface Site { id: string; city: string; region: string; desks: number; rent: number; openedDay: number; international?: boolean }
+export type SiteFormat = 'bureau' | 'agence' | 'pôle';
+export interface SitePolicy {
+  recruit: boolean;          // le directeur recrute lui-même selon la charge de l'agence
+  loadMax: number;           // % de charge visé avant d'embaucher
+  level: Level;
+  channel: RecruitCampaign['channel'];
+  international: boolean;    // recrutement à l'international (si débloqué)
+  prospect: boolean;         // l'agence prospecte sa région avec ses commerciaux
+  campaignBudget: number;    // budget par campagne locale de 10 jours
+}
+export interface Site {
+  id: string; city: string; region: string; desks: number; rent: number; openedDay: number; international?: boolean;
+  format: SiteFormat;
+  comfort: number;           // 1-5, comme au siège
+  directorId?: string;       // directeur d'agence
+  policy: SitePolicy;
+  log: { day: number; text: string }[];
+}
 
 export interface ITState {
   equipment: number;   // 1-5
@@ -279,6 +307,7 @@ export interface Subsidiary {
   monthlyRevenue: number; margin: number; growth: number; ownership: number;
   acquiredDay: number; price: number; integration: number; // 0-100
   created?: boolean;
+  history?: { index: number; revenue: number; profit: number; headcount: number; margin: number }[];
 }
 
 export interface AcquisitionTarget {

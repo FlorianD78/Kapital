@@ -8,6 +8,7 @@ import { metrics } from './finance';
 import { addReputation, can, gainXp, gateMessage } from './progression';
 import { competitorReport } from './commercial';
 import { makeAcquisitionTarget, resolveTerritory } from '../generators';
+import { normalizeSite } from './agencies';
 
 // ── Direction générale ──
 export function setPriority(s: GameState, p: CompanyPriority): ActionResult {
@@ -269,6 +270,8 @@ export function closeAgency(s: GameState, siteId: string): ActionResult {
   book(s, -site.rent * 3, 'Loyers', `Résiliation du bail ${site.city}`);
   s.sites = s.sites.filter(x => x.id !== siteId);
   for (const e of s.employees) if (e.siteId === siteId) e.siteId = undefined;
+  for (const p of s.projects) if (p.siteId === siteId) p.siteId = undefined;
+  for (const r of s.recruitments) if (r.siteId === siteId) r.siteId = undefined;
   return { ok: true, message: `Agence de ${site.city} fermée (3 mois de loyer de préavis).` };
 }
 
@@ -430,7 +433,7 @@ export function processInitiatives(s: GameState) {
         break;
       case 'agence': {
         const c = strategyCatalog(s).agency;
-        s.sites.push({ id: uid(s, 'site'), city: i.params.city, region: i.params.region, desks: c.desks, rent: c.rent * (i.params.international ? 1.6 : 1), openedDay: s.day, international: i.params.international });
+        s.sites.push(normalizeSite({ id: uid(s, 'site'), city: i.params.city, region: i.params.region, desks: c.desks, rent: c.rent * (i.params.international ? 1.6 : 1), openedDay: s.day, international: i.params.international, log: [{ day: s.day, text: 'Ouverture de l\'agence' }] }));
         addReputation(s, 1.5);
         notify(s, `Agence de ${i.params.city} ouverte (+${c.desks} postes).`, 'succès', 'stratégie');
         break;
@@ -481,6 +484,9 @@ export function monthlySubsidiaries(s: GameState) {
     sub.monthlyRevenue = round(sub.monthlyRevenue * (1 + sub.growth / 12 * (s.market.demand > 0.9 ? 1 : -0.5)), 100);
     sub.margin = clamp(sub.margin + (sub.created ? 0.01 : 0.002) + randRange(s, -0.005, 0.005), -0.15, 0.25);
     sub.headcount = Math.max(5, Math.round(sub.monthlyRevenue / 11000));
+    const idx = s.months[s.months.length - 1]?.index ?? 0;
+    (sub.history ??= []).push({ index: idx, revenue: round(revenue), profit: round(profit), headcount: sub.headcount, margin: round(sub.margin, 0.001) });
+    if (sub.history.length > 36) sub.history.splice(0, sub.history.length - 36);
   }
   const m = s.months[s.months.length - 1];
   if (m) m.subsRevenue += round(subsRevenue);

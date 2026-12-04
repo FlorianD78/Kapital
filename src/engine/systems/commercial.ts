@@ -9,6 +9,7 @@ import { createProjectFromOpportunity, estimateCost } from './projects';
 import { addReputation, can, ceoLevel, gainXp, gateMessage } from './progression';
 import { fullName, departmentHead } from './hr';
 import { recordLead, recordOpportunity, recordWin } from './targeting';
+import { localPresence } from './agencies';
 
 // ── Capacités commerciales ──
 export function salesForce(s: GameState): Employee[] {
@@ -85,7 +86,7 @@ function campaignTick(s: GameState) {
       const sector = pickClientSector(s, c.targetSector);
       const company = makeCompany(s, sector, size, c.territory);
       const base = c.quality === 'premium' ? 55 : c.quality === 'qualifié' ? 42 : 28;
-      const interest = clamp(Math.round(gauss(s, base + (s.reputation - 50) / 4 + (sectorAffinity(s, company.sector) - 1) * 30, 14)), 3, 95);
+      const interest = clamp(Math.round(gauss(s, base + (s.reputation - 50) / 4 + (sectorAffinity(s, company.sector) - 1) * 30 + localPresence(s, company), 14)), 3, 95);
       const p: Prospect = { id: uid(s, 'pr'), companyId: company.id, status: 'nouveau', interest, quality: c.quality, source: 'campagne', campaignId: c.id, createdDay: s.day, lastContactDay: s.day, log: [{ day: s.day, text: `Identifié par la campagne « ${c.name} »` }] };
       p.needType = c.needType;
       s.prospects.push(p); c.prospectsFound++; s.stats.prospectsFound++;
