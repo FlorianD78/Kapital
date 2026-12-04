@@ -135,19 +135,17 @@ Les revenus du patrimoine (intérêts, loyers, plus-values) entrent dans le rés
 | Workflow | Déclencheur | Ce qu'il fait |
 |---|---|---|
 | `ci.yml` › **verify** | chaque push sur `main` et chaque pull request | `npm ci`, typage (`tsc`), tests (`vitest`, rapport JUnit), build web et build fichier unique, tailles dans le résumé, builds en artefacts |
-| `ci.yml` › **deploy** | après **verify** réussi | PR : déploiement Vercel de prévisualisation + lien commenté sur la PR. `main` : déploiement de production |
+| Vercel (intégration Git) | push sur `main` / branche ou PR | `main` : déploiement de production ; autres branches : prévisualisation, lien posté sur la PR par Vercel |
 | `release.yml` | tag `vX.Y.Z` | vérifie, construit et publie une release GitHub avec `kapital-vX.Y.Z.html` (jeu en un seul fichier) et l'archive du build web |
 | `dependabot.yml` | hebdomadaire / mensuel | mises à jour npm groupées et actions GitHub |
 
 En local, `npm run ci` enchaîne les mêmes vérifications.
 
-### Mise en route du déploiement
+### Déploiement
 
-1. Créer le projet sur Vercel (import du dépôt, ou `vercel link` en local) — `vercel.json` désactive les déploiements automatiques de l'intégration Git : c'est la CI qui déploie, et seulement si les tests passent.
-2. Récupérer `orgId` et `projectId` (fichier `.vercel/project.json` après `vercel link`, ou Settings du projet) et créer un jeton sur vercel.com › Account Settings › Tokens.
-3. Dans GitHub › Settings › Secrets and variables › Actions, ajouter `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+Le projet Vercel `kapital` est relié au dépôt GitHub : chaque push sur `main` part en production, chaque autre branche reçoit une prévisualisation. Aucun secret à configurer côté GitHub.
 
-Sans ces secrets, la CI tourne normalement et le job de déploiement s'arrête avec un avertissement.
+Pour ne promouvoir en production que les commits dont la CI est verte : Vercel › projet › Settings › Deployment Checks, ajouter le check « Typecheck, tests & build ».
 
 Sauvegardes sur la version web : elles sont stockées dans le navigateur (IndexedDB), propres à chaque appareil. L'export/import `.json` permet de transférer une partie. La sauvegarde en ligne n'existe que dans la version artefact Claude.
 
