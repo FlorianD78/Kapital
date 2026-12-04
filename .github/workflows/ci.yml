@@ -1,9 +1,7 @@
-name: CI/CD
+name: CI
 
-# verify : typage, tests, builds — sur chaque push et pull request
-# deploy : Vercel, seulement si verify passe (prévisualisation pour les PR, production pour main)
-# Secrets requis pour le déploiement (Settings › Secrets and variables › Actions) :
-#   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID — sans eux, le job deploy s'arrête avec un avertissement.
+# Typage, tests et builds sur chaque push et pull request.
+# Le déploiement est fait par l'intégration Git de Vercel : push sur main → production, branche/PR → prévisualisation.
 
 on:
   push:
@@ -17,10 +15,6 @@ permissions:
 concurrency:
   group: cicd-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
 jobs:
   verify:
@@ -84,73 +78,3 @@ jobs:
           path: reports/junit.xml
           retention-days: 7
           if-no-files-found: ignore
-
-  deploy:
-    name: ${{ github.event_name == 'pull_request' && 'Preview' || 'Production' }}
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # production : uniquement main ; PR : uniquement depuis ce dépôt (pas de secrets pour les forks)
-    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      pull-requests: write
-    environment:
-      name: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
-      url: ${{ steps.deploy.outputs.url }}
-    steps:
-      - name: Check Vercel secrets
-        id: secrets
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
-            echo "::warning::Secrets Vercel absents (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID) : déploiement ignoré."
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: actions/checkout@v4
-        if: steps.secrets.outputs.ok == 'true'
-
-      - uses: actions/setup-node@v4
-        if: steps.secrets.outputs.ok == 'true'
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Install Vercel CLI
-        if: steps.secrets.outputs.ok == 'true'
-        run: npm i -g vercel@latest
-
-      - name: Pull Vercel settings
-        if: steps.secrets.outputs.ok == 'true'
-        run: vercel pull --yes --environment=${{ github.event_name == 'pull_request' && 'preview' || 'production' }} --token=${{ secrets.VERCEL_TOKEN }}
-
-      - name: Build
-        if: steps.secrets.outputs.ok == 'true'
-        run: vercel build ${{ github.event_name != 'pull_request' && '--prod' || '' }} --token=${{ secrets.VERCEL_TOKEN }}
-
-      - name: Deploy
-        id: deploy
-        if: steps.secrets.outputs.ok == 'true'
-        run: |
-          url=$(vercel deploy --prebuilt ${{ github.event_name != 'pull_request' && '--prod' || '' }} --token=${{ secrets.VERCEL_TOKEN }})
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "### Déployé : $url" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Comment preview URL
-        if: steps.secrets.outputs.ok == 'true' && github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const url = '${{ steps.deploy.outputs.url }}';
-            const marker = '<!-- kapital-preview -->';
-            const body = `${marker}\n🚀 **Prévisualisation Vercel** : ${url}\n\nCommit \`${context.sha.slice(0, 7)}\``;
-            const { owner, repo } = context.repo;
-            const issue_number = context.issue.number;
-            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
-            const mine = comments.find(c => c.body?.includes(marker));
-            if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
-            else await github.rest.issues.createComment({ owner, repo, issue_number, body });

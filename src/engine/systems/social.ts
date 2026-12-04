@@ -4,13 +4,17 @@ import type { Employee, GameState, SocialPolicy } from '../types';
 import { chance, clamp, eur, notify, round, yearOf } from '../core';
 import { marketSalary } from '../generators';
 import { EMPLOYER_CHARGES } from './finance';
-import { collectiveBonus, evaluate, promote, raiseSalary } from './hr';
+import { collectiveBonus, evaluate, promote, raiseSalary, train } from './hr';
+import { TRAININGS } from '../data/world';
+import { isActive } from './projects';
+import { projectById } from '../lookup';
 
 export function defaultSocial(): SocialPolicy {
   return {
     enabled: true, raiseBudgetPct: 3, maxRaisePct: 8, autoPromote: true, reviews: true,
     counterOffers: true, counterMaxPct: 15, wellbeingPerHead: 40, moraleBonus: true,
     year: 0, spent: 0, lastMoraleBonus: -999,
+    training: true, trainingBudgetPct: 1.5, trainingMaxAbsentPct: 8, trainingSpent: 0,
   };
 }
 
@@ -37,6 +41,10 @@ export function socialClimate(s: GameState) {
     noRaise: st.filter(e => s.day - e.lastRaiseDay > 365).length,
     promotable: st.filter(promotable).length,
     reviewsDue: st.filter(e => s.day - lastReview(e) > 365).length,
+    trainable: st.filter(e => trainingFor(e) !== null).length,
+    inTraining: st.filter(e => e.status === 'formation').length,
+    trainingBudget: payroll * p.trainingBudgetPct / 100,
+    trainingSpent: p.year === yearOf(s.day) ? p.trainingSpent : 0,
     payroll,
     budget: payroll * p.raiseBudgetPct / 100,
     spent: p.year === yearOf(s.day) ? p.spent : 0,
@@ -52,7 +60,7 @@ export function runSocial(s: GameState, rate: number): string[] {
   const out: string[] = [];
   if (!p.enabled) return out;
   const year = yearOf(s.day);
-  if (p.year !== year) { p.year = year; p.spent = 0; }
+  if (p.year !== year) { p.year = year; p.spent = 0; p.trainingSpent = 0; }
   const st = staff(s);
   const payroll = st.reduce((a, e) => a + e.salary, 0);
   const budget = payroll * p.raiseBudgetPct / 100;
@@ -99,7 +107,10 @@ export function runSocial(s: GameState, rate: number): string[] {
     grant(e, gap < 0 ? -gap * 100 : 2, gap < 0 ? 'révision annuelle, rattrapage du marché' : 'révision annuelle');
   }
 
-  // 4. entretiens annuels
+  // 4. plan de formation
+  if (p.training) { const t = runTraining(s, rate, actions, payroll); actions -= t.length; out.push(...t); }
+
+  // 5. entretiens annuels
   if (p.reviews) {
     for (const e of st.filter(e => e.status === 'actif' && s.day - lastReview(e) > 365)) {
       if (actions <= 0) break;
@@ -107,7 +118,7 @@ export function runSocial(s: GameState, rate: number): string[] {
     }
   }
 
-  // 5. qualité de vie au travail : budget par salarié (ajusté quand l'effectif change de plus de 10 %)
+  // 6. qualité de vie au travail : budget par salarié (ajusté quand l'effectif change de plus de 10 %)
   if (p.wellbeingPerHead > 0 && st.length) {
     const want = round(p.wellbeingPerHead * st.length, 100);
     if (Math.abs(s.budgets.bienEtre - want) > want * 0.1) {
@@ -116,7 +127,7 @@ export function runSocial(s: GameState, rate: number): string[] {
     }
   }
 
-  // 6. moral en chute : prime collective (au plus une fois par semestre, si la trésorerie le permet)
+  // 7. moral en chute : prime collective (au plus une fois par semestre, si la trésorerie le permet)
   if (p.moraleBonus && st.length && s.day - p.lastMoraleBonus > 180) {
     const avg = st.reduce((a, e) => a + e.motivation, 0) / st.length;
     const each = round(Math.min(1500, payroll / st.length / 12 * 0.25), 50);
@@ -143,4 +154,59 @@ export function handleResignation(s: GameState, e: Employee): { keep: boolean; p
   const key = e.isHead || LEVELS.indexOf(e.level) >= 2 || rank < 0.34;
   const pct = Math.round(clamp(-marketGap(s, e) * 100 + 8, 8, p.counterMaxPct));
   return { keep: key && pct <= p.counterMaxPct, pct };
+}
+
+// ── Plan de formation ──────────────────────────────────────
+const SUPPORT_HEAD_ROLES = ['pm', 'hr', 'sales', 'finance'];
+
+/** La formation la plus utile pour ce salarié, ou null s'il n'en a pas besoin */
+export function trainingFor(e: Employee): { id: string; why: string } | null {
+  if (e.isFounder) return null;
+  const lvl = LEVELS.indexOf(e.level);
+  // 1. encadrement : responsables (et futurs responsables) sans formation au management
+  if (!e.managerTrained && (e.isHead || (SUPPORT_HEAD_ROLES.includes(e.role) && lvl >= 1))) return { id: 'mgmt', why: e.isHead ? 'responsable' : 'futur responsable' };
+  // 2. préparer la prochaine promotion
+  if (lvl < 3) {
+    const gap = PROMO_SKILL[lvl] - e.skill;
+    if (gap > 0 && gap <= 4) return { id: 'short', why: 'promotion en vue' };
+    if (gap > 4 && gap <= 9) return { id: 'cert', why: 'promotion en vue' };
+    if (gap > 9 && gap <= 15 && lvl >= 1) return { id: 'expert', why: 'promotion à préparer' };
+  }
+  // 3. outils numériques
+  if (e.digital < 35) return { id: 'digital', why: 'outils numériques' };
+  // 4. juniors encore fragiles
+  if (lvl === 0 && e.skill < 45) return { id: 'short', why: 'montée en compétence' };
+  return null;
+}
+
+/** Un salarié ne part pas en formation s'il est indispensable à un projet en retard */
+function onLateProject(s: GameState, e: Employee) {
+  return e.assignments.some(id => { const pr = projectById(s, id); return !!pr && isActive(pr) && (pr.status === 'en retard' || pr.status === 'en difficulté'); });
+}
+
+function runTraining(s: GameState, rate: number, actions: number, payroll: number): string[] {
+  const p = s.delegation.rh.social;
+  const out: string[] = [];
+  if (actions <= 0) return out;
+  const st = staff(s);
+  const budget = payroll * p.trainingBudgetPct / 100;
+  const maxAbsent = Math.max(1, Math.floor(st.length * p.trainingMaxAbsentPct / 100));
+  let absent = st.filter(e => e.status === 'formation').length;
+  const ORDER: Record<string, number> = { mgmt: 0, cert: 1, expert: 2, short: 3, digital: 4 };
+  const queue = st
+    .filter(e => e.status === 'actif' && e.fatigue < 85 && !onLateProject(s, e))
+    .map(e => ({ e, t: trainingFor(e) }))
+    .filter((x): x is { e: Employee; t: { id: string; why: string } } => !!x.t)
+    .sort((a, b) => ORDER[a.t.id] - ORDER[b.t.id] || Number(!!b.e.isHead) - Number(!!a.e.isHead) || b.e.skill - a.e.skill);
+  for (const { e, t } of queue) {
+    if (actions <= 0 || absent >= maxAbsent) break;
+    const def = TRAININGS.find(x => x.id === t.id)!;
+    if (p.trainingSpent + def.cost > budget || s.cash - def.cost < s.cashReserve) continue;
+    if (!chance(s, rate)) continue;
+    if (train(s, [e.id], def.id).ok) {
+      p.trainingSpent += def.cost; absent++; actions--;
+      out.push(`formation « ${def.name} » pour ${e.firstName} (${t.why})`);
+    }
+  }
+  return out;
 }

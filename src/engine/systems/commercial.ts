@@ -8,6 +8,7 @@ import { makeCompany, makeNeed, pickClientSector, sectorAffinity } from '../gene
 import { createProjectFromOpportunity, estimateCost } from './projects';
 import { addReputation, can, ceoLevel, gainXp, gateMessage } from './progression';
 import { fullName, departmentHead } from './hr';
+import { recordLead, recordOpportunity, recordWin } from './targeting';
 
 // ── Capacités commerciales ──
 export function salesForce(s: GameState): Employee[] {
@@ -88,6 +89,7 @@ function campaignTick(s: GameState) {
       const p: Prospect = { id: uid(s, 'pr'), companyId: company.id, status: 'nouveau', interest, quality: c.quality, source: 'campagne', campaignId: c.id, createdDay: s.day, lastContactDay: s.day, log: [{ day: s.day, text: `Identifié par la campagne « ${c.name} »` }] };
       p.needType = c.needType;
       s.prospects.push(p); c.prospectsFound++; s.stats.prospectsFound++;
+      recordLead(s, company, f.costPerLead);
     }
     if (s.day === c.endDay) notify(s, `Campagne « ${c.name} » terminée : ${c.prospectsFound} prospects identifiés pour ${eur(c.spent)}.`, 'info', 'commercial', { view: 'commercial' });
   }
@@ -205,6 +207,7 @@ export function createOpportunity(s: GameState, company: ClientCompany, need: Op
     competitors: tender ? randInt(s, 3, 7) : undefined, tenderDecisionDay: tender ? s.day + 12 + randInt(s, 3, 8) : undefined,
   };
   s.opportunities.push(o);
+  if (source === 'campagne') recordOpportunity(s, company);
   return o;
 }
 
@@ -304,6 +307,7 @@ function winOpportunity(s: GameState, o: Opportunity): ActionResult {
   if (p) { p.status = 'gagné'; p.log.push({ day: s.day, text: 'Contrat signé' }); }
   const project = createProjectFromOpportunity(s, o);
   s.stats.contractsWon++;
+  if (o.source === 'campagne') recordWin(s, company, project.contractAmount, project.contractAmount - project.estimatedCost);
   gainXp(s, 20 + o.quote!.price / 3000);
   if (company.notes.length < 40) company.notes.push({ day: s.day, text: `Contrat signé : ${o.need.name} (${eur(o.quote!.price)})` });
   notify(s, `✍️ Contrat signé avec ${company.name} : « ${o.need.name} » pour ${eur(o.quote!.price)}. Le projet est créé, affectez une équipe.`, 'succès', 'projets', { view: 'operations', id: project.id });
