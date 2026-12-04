@@ -33,7 +33,7 @@ export function createGame(p: NewGameParams): GameState {
     market: { demand: 1, competition: 1, costIndex: 1, studies: {}, competitorIntelUntil: -1, crisisUntil: -1 },
     orgBonusUntil: -1, orgMalusUntil: -1, costPlanUntil: -1,
     stats: { totalRevenue: 0, totalCashIn: 0, contractsWon: 0, contractsLost: 0, projectsDelivered: 0, prospectsFound: 0, hires: 0, departures: 0, lateDeliveries: 0, avgSatisfaction: 0, satisfactionCount: 0, yearProfit: 0, negativeCashDays: 0, bestCash: p.capital },
-    lastTaxYear: 2026, idCounter: 0, delegation: defaultDelegation(), delegationLog: [],
+    lastTaxYear: 2026, idCounter: 0, salesStats: {}, delegation: defaultDelegation(), delegationLog: [],
   };
   s.premises.rooms = prem.rooms.map((type, i) => ({ id: uid(s, 'r'), type, floor: Math.floor(i / prem.slotsPerFloor), slot: i % prem.slotsPerFloor, level: 1 }));
   if (prem.rent && !prem.home) s.premises.comfort = prem.comfort;
@@ -56,11 +56,15 @@ export function createGame(p: NewGameParams): GameState {
   return s;
 }
 
+export function defaultTargeting() {
+  return { campaignBudget: 0, maxCampaigns: 1, targeting: 'auto' as const, sectors: [], sizes: [], territory: 'région', needFocus: 'capacité' as const, quality: 'auto' as const };
+}
+
 export function defaultDelegation(): DelegationRules {
   return {
     operations: { enabled: false, maxTeam: 6, maxProjectsPerPerson: 1, includeFounder: true, autoAccelerate: true, autoDeliver: true, autoPM: true },
     rh: { enabled: false, mode: 'charge', loadMax: 85, streak: {}, lastStaffAlert: -99, targets: {}, maxOverPct: 8, fatigueLeave: 75, autoRecruit: true, channel: 'annonce', level: 'confirmé', social: defaultSocial() },
-    commercial: { enabled: false, minInterest: 25, quoteMode: 'validation', pricePct: 97, minMargin: 0.2, maxDiscount: 0.1, campaignBudget: 0 },
+    commercial: { enabled: false, minInterest: 25, quoteMode: 'validation', pricePct: 97, minMargin: 0.2, maxDiscount: 0.1, ...defaultTargeting() },
     finance: { enabled: false, remindAfter: 7, autoCollect: true, collectAfter: 45 },
   };
 }
@@ -73,7 +77,7 @@ export function migrate(raw: any): GameState {
   s.delegation ??= defaultDelegation(); s.delegationLog ??= [];
   s.wealth = { ...defaultWealth(), ...(s.wealth ?? {}) };
   { const rh = s.delegation.rh as any; rh.mode ??= Object.keys(rh.targets ?? {}).length ? 'cibles' : 'charge'; rh.loadMax ??= 85; rh.streak ??= {}; rh.lastStaffAlert ??= -99; rh.social = { ...defaultSocial(), ...(rh.social ?? {}) }; }
-  (s.delegation.operations as any).includeFounder ??= true; (s.delegation.commercial as any).pricePct ??= 97;
+  (s.delegation.operations as any).includeFounder ??= true; (s.delegation.commercial as any).pricePct ??= 97; s.delegation.commercial = { ...defaultTargeting(), ...s.delegation.commercial }; s.salesStats ??= {};
   compactState(s);
   return s;
 }

@@ -6,11 +6,12 @@ import { chance, clamp, eur, gauss, isWorkday, notify, round } from '../core';
 import { ALL_ROLES, roleName } from '../data/sectors';
 import { assignEmployee, deliverProject, employeeOutput, isActive, planDay, remaining, setPace, setProjectManager, unassignEmployee } from './projects';
 import { departmentHead, interviewCandidate, offerCandidate, rejectCandidate, sendOnLeave, startRecruitment, recruitmentCost } from './hr';
-import { acceptCounter, abandonOpportunity, budgetRange, campaignCapacity, launchCampaign, pendingSalesActions, quoteEstimate, salesCapacity, scheduleMeeting, sendQuote, suggestedQuote, contactProspect } from './commercial';
+import { acceptCounter, abandonOpportunity, budgetRange, pendingSalesActions, quoteEstimate, salesCapacity, scheduleMeeting, sendQuote, suggestedQuote, contactProspect } from './commercial';
 import { collectInvoice, deskCapacity, metrics, remindInvoice } from './finance';
 import { can } from './progression';
 import { MAX_RECURRING } from './projects';
 import { runSocial } from './social';
+import { runCampaigns } from './targeting';
 import { capacityReport, founderProduces, monthlyOutput, needMonthlyLoad, staffingNeeds } from './capacity';
 
 export type DelegDept = 'operations' | 'rh' | 'commercial' | 'finance';
@@ -479,14 +480,7 @@ function runCommercial(s: GameState, head: Employee) {
     }
   }
   // 4. campagne de prospection permanente
-  if (r.campaignBudget > 0 && !s.campaigns.some(c => c.endDay > s.day) && s.campaigns.filter(c => c.endDay > s.day).length < campaignCapacity(s)) {
-    const salesIds = s.employees.filter(e => e.role === 'sales' && e.status === 'actif').map(e => e.id);
-    if (salesIds.length && s.cash - r.campaignBudget > s.cashReserve) {
-      const sizes = (['TPE', 'PME', 'ETI'] as const).filter(z => z !== 'ETI' || can(s, 'eti'));
-      const res = launchCampaign(s, { name: 'Prospection continue', targetSector: 'tous', territory: 'région', sizes: [...sizes], needType: 'tous', budget: r.campaignBudget, days: 10, salesIds, quality: 'qualifié' });
-      if (res.ok) items.push(`campagne relancée (${eur(r.campaignBudget, true)})`);
-    }
-  }
+  if (r.campaignBudget > 0) items.push(...runCampaigns(s));
   log(s, 'commercial', items);
 }
 

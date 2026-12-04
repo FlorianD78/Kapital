@@ -133,6 +133,7 @@ export interface ProspectionCampaign {
   quality: 'standard' | 'qualifié' | 'premium';
   prospectsFound: number;
   leadAcc: number;            // accumulateur fractionnaire
+  auto?: boolean;             // lancée par la délégation commerciale
 }
 
 export interface Need {
@@ -363,6 +364,9 @@ export interface SocialPolicy {
   trainingSpent: number;       // consommé sur l'année en cours
 }
 
+/** Rendement de la prospection par segment (secteur client × taille), cumulé sur toute la partie */
+export interface SegmentStat { leads: number; cost: number; opps: number; won: number; revenue: number; margin: number }
+
 export interface MarketState {
   demand: number;          // multiplicateur conjoncture 0.6-1.3
   competition: number;     // 0.8-1.4
@@ -422,6 +426,7 @@ export interface GameState {
   market: MarketState;
   orgBonusUntil: number; orgMalusUntil: number;
   costPlanUntil: number;
+  salesStats: Record<string, SegmentStat>;   // clé « secteur|taille »
   stats: {
     totalRevenue: number; totalCashIn: number; contractsWon: number; contractsLost: number;
     projectsDelivered: number; prospectsFound: number; hires: number; departures: number;
@@ -443,6 +448,17 @@ export interface DelegationRules {
   operations: { enabled: boolean; maxTeam: number; maxProjectsPerPerson: number; includeFounder: boolean; autoAccelerate: boolean; autoDeliver: boolean; autoPM: boolean };
   rh: { enabled: boolean; mode: 'charge' | 'cibles'; loadMax: number; streak: Record<string, number>; lastStaffAlert: number; lastDeskAlert?: number; targets: Record<string, number>; maxOverPct: number; fatigueLeave: number; autoRecruit: boolean; channel: RecruitCampaign['channel']; level: Level;
     social: SocialPolicy };
-  commercial: { enabled: boolean; minInterest: number; quoteMode: 'validation' | 'auto'; pricePct: number; minMargin: number; maxDiscount: number; campaignBudget: number };
+  commercial: {
+    enabled: boolean; minInterest: number; quoteMode: 'validation' | 'auto'; pricePct: number; minMargin: number; maxDiscount: number;
+    // prospection automatique
+    campaignBudget: number;                 // budget par campagne de 10 jours (0 = aucune)
+    maxCampaigns: number;                   // campagnes automatiques menées en parallèle
+    targeting: 'auto' | 'manuel';           // auto : segments choisis sur la rentabilité observée
+    sectors: ClientSectorId[];              // ciblage manuel (vide = tous)
+    sizes: ClientSize[];                    // ciblage manuel (vide = toutes les tailles accessibles)
+    territory: string;
+    needFocus: 'capacité' | 'tous';         // capacité : besoins qui occupent les équipes disponibles
+    quality: 'auto' | ProspectionCampaign['quality'];
+  };
   finance: { enabled: boolean; remindAfter: number; autoCollect: boolean; collectAfter: number };
 }

@@ -11,6 +11,10 @@ import { DELEG_INFO, delegationStatus, headcountByRole, setDelegation, type Dele
 import { useGame, run } from '../../store/gameStore';
 import { Avatar, Badge, Button, Card, Field, NumberInput, Pill, Select, Slider, cx } from '../components/ui';
 import { roleOptions } from '../modals/PeopleModals';
+import { CLIENT_SECTORS, SIZE_INFO } from '../../engine/data/sectors';
+import { accessibleSizes, campaignPlan, segmentLabel } from '../../engine/systems/targeting';
+import { campaignCapacity } from '../../engine/systems/commercial';
+import type { ClientSectorId, ClientSize } from '../../engine/types';
 
 function Toggle({ on, onChange, disabled }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
@@ -164,10 +168,69 @@ function SalesRules({ s, set }: { s: GameState; set: (p: any) => void }) {
         <Field label={`Marge minimale : ${Math.round(r.minMargin * 100)} %`}><Slider value={r.minMargin} onChange={v => set({ minMargin: v })} min={0} max={0.6} step={0.05} /></Field>
         <Field label={`Remise maximale en négociation : ${Math.round(r.maxDiscount * 100)} %`}><Slider value={r.maxDiscount} onChange={v => set({ maxDiscount: v })} min={0} max={0.3} step={0.01} /></Field>
         <Field label={`Contacter les prospects dont l'intérêt est ≥ ${r.minInterest}`}><Slider value={r.minInterest} onChange={v => set({ minInterest: v })} min={0} max={70} step={5} /></Field>
-        <Field label="Campagne de prospection continue (budget par campagne de 10 j)" hint="0 = pas de campagne automatique."><NumberInput value={r.campaignBudget} onChange={v => set({ campaignBudget: Math.max(0, v) })} step={500} suffix="€" /></Field>
       </div>
+      <ProspectionRules s={s} set={set} />
       <p className="text-[11px] text-slate-500">Le responsable estime le budget du client (avec une erreur d'autant plus faible qu'il est compétent), relève le prix si la marge minimale n'est pas tenue, allonge le délai selon la charge réelle des équipes et refuse de chiffrer quand le carnet de commandes est plein. Les appels d'offres restent toujours à votre validation.</p>
     </>
+  );
+}
+
+const TERRITORIES = [['local', 'Local'], ['région', 'Région'], ['national', 'National'], ['international', 'International']] as const;
+
+function ProspectionRules({ s, set }: { s: GameState; set: (p: any) => void }) {
+  const r = s.delegation.commercial;
+  const toggle = <T,>(list: T[], v: T) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
+  const plan = campaignPlan(s);
+  const running = s.campaigns.filter(c => c.auto && c.endDay > s.day);
+  const maxC = Math.max(1, campaignCapacity(s));
+  return (
+    <div className="border-t border-slate-200 pt-3 mt-1">
+      <div className="text-sm font-semibold text-slate-700 mb-2">Prospection automatique</div>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <Field label="Budget par campagne de 10 jours" hint="0 = pas de campagne automatique."><NumberInput value={r.campaignBudget} onChange={v => set({ campaignBudget: Math.max(0, v) })} step={500} suffix="€" /></Field>
+        <Field label={`Campagnes en parallèle : ${Math.min(r.maxCampaigns, maxC)}`} hint={`Jusqu'à ${maxC} selon le nombre de commerciaux ; chacune mobilise au moins un commercial.`}>
+          <Slider value={Math.min(r.maxCampaigns, maxC)} onChange={v => set({ maxCampaigns: v })} min={1} max={Math.max(2, maxC)} />
+        </Field>
+      </div>
+      <Field label="Ciblage">
+        <div className="flex gap-1.5 flex-wrap">
+          <Pill active={r.targeting === 'auto'} onClick={() => set({ targeting: 'auto' })}>Automatique : segments les plus rentables</Pill>
+          <Pill active={r.targeting === 'manuel'} onClick={() => set({ targeting: 'manuel' })}>Je choisis les cibles</Pill>
+        </div>
+      </Field>
+      {r.targeting === 'manuel' && (
+        <>
+          <Field label="Secteurs clients" hint="Aucun sélectionné = tous les secteurs.">
+            <div className="flex gap-1.5 flex-wrap">{CLIENT_SECTORS.map(c => <Pill key={c.id} active={r.sectors.includes(c.id)} onClick={() => set({ sectors: toggle<ClientSectorId>(r.sectors, c.id) })}>{c.icon} {c.name}</Pill>)}</div>
+          </Field>
+          <Field label="Tailles" hint="Aucune sélectionnée = toutes les tailles accessibles.">
+            <div className="flex gap-1.5 flex-wrap">{accessibleSizes(s).map(z => <Pill key={z} active={r.sizes.includes(z)} onClick={() => set({ sizes: toggle<ClientSize>(r.sizes, z) })}>{SIZE_INFO[z].label}</Pill>)}</div>
+          </Field>
+        </>
+      )}
+      <div className="grid sm:grid-cols-3 gap-3">
+        <Field label="Territoire">
+          <div className="flex gap-1.5 flex-wrap">{TERRITORIES.filter(([id]) => id !== 'international' || s.internationalUnlocked).map(([id, label]) => <Pill key={id} active={r.territory === id} onClick={() => set({ territory: id })}>{label}</Pill>)}</div>
+        </Field>
+        <Field label="Besoins recherchés">
+          <div className="flex gap-1.5 flex-wrap">
+            <Pill active={r.needFocus === 'capacité'} onClick={() => set({ needFocus: 'capacité' })}>Selon les équipes disponibles</Pill>
+            <Pill active={r.needFocus === 'tous'} onClick={() => set({ needFocus: 'tous' })}>Tous</Pill>
+          </div>
+        </Field>
+        <Field label="Qualité des fichiers">
+          <div className="flex gap-1.5 flex-wrap">{(['auto', 'standard', 'qualifié', 'premium'] as const).map(q => <Pill key={q} active={r.quality === q} onClick={() => set({ quality: q })}>{q === 'auto' ? 'Auto' : q}</Pill>)}</div>
+        </Field>
+      </div>
+      {r.campaignBudget > 0 && (
+        <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600 mt-1 space-y-0.5">
+          {running.map(c => <div key={c.id}>▶ En cours : <b>{c.name.replace('Ciblage ', '')}</b> ({c.prospectsFound} prospects, jusqu'au {shortDate(c.endDay)})</div>)}
+          {plan.plans.map(p => <div key={p.sector + p.size}>➜ Prochaine : <b>{segmentLabel(p.sector, p.size)}</b>{p.needType !== 'tous' ? ` · ${p.needType}` : ''} · {p.quality} — {p.why}</div>)}
+          {plan.blocked && <div className="text-amber-700">⏸ En attente : {plan.blocked}.</div>}
+        </div>
+      )}
+      <p className="text-[11px] text-slate-500 mt-2">En automatique, le responsable mesure pour chaque segment (secteur × taille) la marge signée par euro de prospection et réinvestit là où elle est la plus forte, en testant régulièrement les segments peu explorés. « Selon les équipes disponibles » oriente vers les besoins qui occupent les métiers les moins chargés. Qualité auto : fichiers premium quand les commerciaux n'arrivent plus à contacter tous les prospects. Pas de nouvelle campagne si la file de prospects à contacter dépasse 6 fois la capacité de l'équipe.</p>
+    </div>
   );
 }
 
