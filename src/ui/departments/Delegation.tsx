@@ -236,6 +236,30 @@ function SocialRules({ s, set }: { s: GameState; set: (p: any) => void }) {
           <Check label="Prime collective si le moral passe sous 45 (au plus 2 fois par an)" value={p.moraleBonus} onChange={v => setP({ moraleBonus: v })} />
         </div>
       )}
+      {p.enabled && (
+        <div className="border-t border-slate-100 pt-3 mt-3">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-semibold text-slate-700">Plan de formation</span>
+            <Check label="Inscrire les salariés automatiquement" value={p.training} onChange={v => setP({ training: v })} />
+          </div>
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            <MiniStat label="À former" value={c.trainable} tone={c.trainable > c.headcount * 0.3 ? 'warn' : 'good'} />
+            <MiniStat label="En formation" value={c.inTraining} tone="good" />
+            <MiniStat label="Budget consommé" value={`${eur(c.trainingSpent, true)} / ${eur(c.trainingBudget, true)}`} tone={c.trainingSpent >= c.trainingBudget * 0.95 ? 'warn' : 'good'} />
+          </div>
+          {p.training && (
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Field label={`Budget formation : ${p.trainingBudgetPct} % de la masse salariale par an`} hint="Repère légal et usuel : 1 à 2 %. Séparé de l'enveloppe d'augmentations.">
+                <Slider value={p.trainingBudgetPct} onChange={v => setP({ trainingBudgetPct: v })} min={0} max={5} step={0.25} />
+              </Field>
+              <Field label={`Absents simultanés : ${p.trainingMaxAbsentPct} % de l'effectif au plus`} hint="Personne n'est envoyé en formation s'il travaille sur un projet en retard ou s'il est épuisé.">
+                <Slider value={p.trainingMaxAbsentPct} onChange={v => setP({ trainingMaxAbsentPct: v })} min={2} max={20} />
+              </Field>
+            </div>
+          )}
+          <p className="text-[11px] text-slate-500 mt-2">Priorités : management pour les responsables et futurs responsables, puis certifications et expertises pour les salariés proches d'une promotion, puis outils numériques et juniors.</p>
+        </div>
+      )}
       <p className="text-[11px] text-slate-500 mt-2">Chaque jour, le responsable RH traite d'abord les salariés prêts à partir et sous-payés, puis les promotions, les révisions annuelles (personne ne reste plus d'un an sans augmentation) et les entretiens. Il ne dépasse jamais l'enveloppe annuelle.</p>
     </div>
   );

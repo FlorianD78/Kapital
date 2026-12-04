@@ -4,7 +4,7 @@ import { migrate } from '../src/engine/newGame';
 import { advanceDay } from '../src/engine/simulation';
 import { appointHead, changeRole, dailyStaff } from '../src/engine/systems/hr';
 import { setDelegation } from '../src/engine/systems/delegation';
-import { runSocial, socialClimate } from '../src/engine/systems/social';
+import { runSocial, socialClimate, trainingFor } from '../src/engine/systems/social';
 
 const load = () => migrate(JSON.parse(readFileSync(new URL('./fixtures/midgame.json', import.meta.url), 'utf8')));
 function withHrHead() {
@@ -57,5 +57,60 @@ describe('politique sociale (délégation RH)', () => {
     const s = withHrHead();
     for (let i = 0; i < 365; i++) { advanceDay(s); s.pendingEvents = s.pendingEvents.filter(p => p.defId !== 'resignation'); }
     expect(Number.isFinite(s.cash)).toBe(true);
+  });
+});
+
+describe('plan de formation (délégation RH)', () => {
+  function trainingOnly() {
+    const s = withHrHead();
+    Object.assign(s.delegation.rh.social, { raiseBudgetPct: 0, autoPromote: false, reviews: false, wellbeingPerHead: 0, moraleBonus: false });
+    s.cash = 5_000_000; s.cashReserve = 0;
+    return s;
+  }
+  const payroll = (s: any) => s.employees.reduce((a: number, e: any) => a + (e.isFounder ? 0 : e.salary), 0);
+
+  it('respecte le budget annuel', () => {
+    const s = trainingOnly();
+    s.delegation.rh.social.trainingMaxAbsentPct = 100;
+    for (const e of s.employees) e.digital = 10;
+    for (let i = 0; i < 200; i++) runSocial(s, 1);
+    const c = socialClimate(s);
+    expect(c.trainingSpent).toBeGreaterThan(0);
+    expect(c.trainingSpent).toBeLessThanOrEqual(payroll(s) * s.delegation.rh.social.trainingBudgetPct / 100 + 1);
+  });
+
+  it('forme d\'abord les responsables au management', () => {
+    const s = trainingOnly();
+    const head = s.employees.find(e => e.isHead && e.role === 'hr')!;
+    head.managerTrained = false; head.fatigue = 0; head.assignments = [];
+    expect(trainingFor(head)?.id).toBe('mgmt');
+    for (let i = 0; i < 20 && head.status !== 'formation'; i++) runSocial(s, 1);
+    expect(head.status).toBe('formation');
+  });
+
+  it('n\'envoie personne en formation depuis un projet en retard', () => {
+    const s = trainingOnly();
+    s.delegation.rh.social.trainingMaxAbsentPct = 100;
+    for (const e of s.employees) e.digital = 10;
+    const late = s.projects.filter(p => p.assigned.length && p.status !== 'terminé' && p.status !== 'annulé');
+    for (const p of late) p.status = 'en retard';
+    const lateStaff = new Set(late.flatMap(p => p.assigned));
+    expect(lateStaff.size).toBeGreaterThan(0);
+    const before = new Map(s.employees.map(e => [e.id, e.status]));
+    for (let i = 0; i < 50; i++) runSocial(s, 1);
+    for (const id of lateStaff) {
+      const e = s.employees.find(x => x.id === id);
+      if (e && before.get(id) !== 'formation') expect(e.status).not.toBe('formation');
+    }
+  });
+
+  it('plafonne le nombre d\'absents simultanés', () => {
+    const s = trainingOnly();
+    s.delegation.rh.social.trainingBudgetPct = 50; s.delegation.rh.social.trainingMaxAbsentPct = 5;
+    for (const e of s.employees) e.digital = 10;
+    const cap = Math.max(1, Math.floor(s.employees.filter(e => !e.isFounder).length * 0.05));
+    const already = s.employees.filter(e => e.status === 'formation').length;
+    for (let i = 0; i < 50; i++) runSocial(s, 1);
+    expect(s.employees.filter(e => e.status === 'formation').length).toBeLessThanOrEqual(Math.max(cap, already));
   });
 });

@@ -234,10 +234,11 @@ function SocialClimateCard({ s, onDelegate }: { s: GameState; onDelegate: () => 
     ['Sans augmentation depuis plus d\'un an', c.noRaise, 'warn'],
     ['Promouvables (compétence suffisante)', c.promotable, 'info'],
     ['Entretien annuel en retard', c.reviewsDue, 'info'],
+    ['À former (promotion, management, numérique)', c.trainable, 'info'],
   ];
   return (
     <Card title="Climat social" className="mb-4" action={managed ? <Badge color="green">géré par les RH</Badge> : <Button size="sm" variant="ghost" onClick={onDelegate}>Confier aux RH</Button>}>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-2">
         {items.map(([label, n, tone]) => (
           <div key={label} className="rounded-lg border border-slate-200 px-3 py-2">
             <div className={cx('text-xl font-semibold tabular-nums', !n ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-600' : tone === 'warn' ? 'text-amber-700' : 'text-indigo-700')}>{n}</div>
