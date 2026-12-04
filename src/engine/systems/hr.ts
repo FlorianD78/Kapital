@@ -8,6 +8,7 @@ import { EMPLOYER_CHARGES, deskCapacity } from './finance';
 import { employeeFromCandidate, makeCandidate, marketSalary } from '../generators';
 import { isActive, paceFactors, releaseTeam } from './projects';
 import { can, gateMessage } from './progression';
+import { handleResignation } from './social';
 
 const LEVELS: Level[] = ['junior', 'confirmé', 'senior', 'expert'];
 
@@ -353,6 +354,22 @@ export function dailyStaff(s: GameState) {
     }
     // démission
     if (!e.isFounder && e.satisfaction < 35 && !s.pendingEvents.some(p => p.params.employeeId === e.id) && chance(s, (35 - e.satisfaction) / 35 * 0.005)) {
+      // avec une délégation RH active, le responsable RH traite la démission lui-même
+      const rhHead = s.delegation.rh.enabled ? departmentHead(s, 'rh') : undefined;
+      const decision = rhHead ? handleResignation(s, e) : null;
+      if (decision) {
+        if (decision.keep && chance(s, 0.7)) {
+          const before = e.salary;
+          e.salary = round(e.salary * (1 + decision.pct / 100), 100); e.satisfaction = 65; e.motivation = clamp(e.motivation + 10, 0, 100); e.lastRaiseDay = s.day;
+          e.history.push({ day: s.day, text: `Démission retirée après contre-proposition des RH (+${decision.pct} %)` });
+          s.delegation.rh.social.spent += e.salary - before;
+          notify(s, `RH (délégation) : ${fullName(e)} voulait démissionner ; ${rhHead!.firstName} l'a retenu·e (+${decision.pct} %, ${eur(e.salary)}).`, 'info', 'rh');
+        } else {
+          notify(s, `RH (délégation) : ${fullName(e)} (${roleName(e.role)}) a démissionné${decision.keep ? ' malgré une contre-proposition' : ' ; pas de contre-proposition (profil remplaçable)'}.`, 'alerte', 'rh');
+          resignEmployee(s, e.id);
+        }
+        continue;
+      }
       s.pendingEvents.push({
         id: uid(s, 'ev'), defId: 'resignation', day: s.day, title: 'Démission',
         text: `${fullName(e)} (${roleName(e.role)}, ${LEVEL_INFO[e.level].label}) vous remet sa lettre de démission. Satisfaction : ${Math.round(e.satisfaction)}/100. Salaire actuel ${eur(e.salary)}, marché ${eur(marketSalary(s, e.role, e.level, e.skill))}.`,

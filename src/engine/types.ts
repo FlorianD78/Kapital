@@ -343,6 +343,21 @@ export interface WealthState {
   opaCooldown: number; boardVoteCooldown: number;
 }
 
+/** Politique sociale appliquée par la délégation RH */
+export interface SocialPolicy {
+  enabled: boolean;
+  raiseBudgetPct: number;      // enveloppe annuelle d'augmentations, en % de la masse salariale
+  maxRaisePct: number;         // augmentation maximale par personne et par an
+  autoPromote: boolean;        // promouvoir dès que la compétence le permet
+  reviews: boolean;            // entretiens annuels
+  counterOffers: boolean;      // traiter les démissions (contre-proposition aux bons éléments)
+  counterMaxPct: number;
+  wellbeingPerHead: number;    // budget qualité de vie au travail, € par salarié et par mois (0 = laisser tel quel)
+  moraleBonus: boolean;        // prime collective si le moral s'effondre
+  year: number; spent: number; // consommation de l'enveloppe de l'année en cours (€ de salaire annuel)
+  lastMoraleBonus: number;
+}
+
 export interface MarketState {
   demand: number;          // multiplicateur conjoncture 0.6-1.3
   competition: number;     // 0.8-1.4
@@ -421,7 +436,8 @@ export type ActionResult = { ok: true; message?: string; id?: string } | { ok: f
 // ── Délégation aux responsables de département ──
 export interface DelegationRules {
   operations: { enabled: boolean; maxTeam: number; maxProjectsPerPerson: number; includeFounder: boolean; autoAccelerate: boolean; autoDeliver: boolean; autoPM: boolean };
-  rh: { enabled: boolean; mode: 'charge' | 'cibles'; loadMax: number; streak: Record<string, number>; lastStaffAlert: number; lastDeskAlert?: number; targets: Record<string, number>; maxOverPct: number; fatigueLeave: number; autoRecruit: boolean; channel: RecruitCampaign['channel']; level: Level };
+  rh: { enabled: boolean; mode: 'charge' | 'cibles'; loadMax: number; streak: Record<string, number>; lastStaffAlert: number; lastDeskAlert?: number; targets: Record<string, number>; maxOverPct: number; fatigueLeave: number; autoRecruit: boolean; channel: RecruitCampaign['channel']; level: Level;
+    social: SocialPolicy };
   commercial: { enabled: boolean; minInterest: number; quoteMode: 'validation' | 'auto'; pricePct: number; minMargin: number; maxDiscount: number; campaignBudget: number };
   finance: { enabled: boolean; remindAfter: number; autoCollect: boolean; collectAfter: number };
 }

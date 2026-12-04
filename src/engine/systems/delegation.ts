@@ -10,13 +10,14 @@ import { acceptCounter, abandonOpportunity, budgetRange, campaignCapacity, launc
 import { collectInvoice, deskCapacity, metrics, remindInvoice } from './finance';
 import { can } from './progression';
 import { MAX_RECURRING } from './projects';
+import { runSocial } from './social';
 import { capacityReport, founderProduces, monthlyOutput, needMonthlyLoad, staffingNeeds } from './capacity';
 
 export type DelegDept = 'operations' | 'rh' | 'commercial' | 'finance';
 
 export const DELEG_INFO: Record<DelegDept, { label: string; role: string; desc: string }> = {
   operations: { label: 'Opérations', role: 'pm', desc: 'Affecte les salariés libres aux projets, rééquilibre la charge, nomme les chefs de projet, accélère les projets en retard et organise les livraisons.' },
-  rh: { label: 'Ressources humaines', role: 'hr', desc: 'Fait passer les entretiens, envoie les offres, recrute pour atteindre l\'effectif cible et envoie en congé les salariés épuisés.' },
+  rh: { label: 'Ressources humaines', role: 'hr', desc: 'Recrute selon la charge, fait passer les entretiens et les offres, gère les augmentations, promotions, entretiens annuels, démissions et la qualité de vie, envoie en congé les salariés épuisés.' },
   commercial: { label: 'Commercial', role: 'sales', desc: 'Contacte et relance les prospects, organise les rendez-vous, prépare (ou envoie) les devis et négocie dans vos limites.' },
   finance: { label: 'Finance', role: 'finance', desc: 'Relance les factures échues et confie les impayés au recouvrement.' },
 };
@@ -346,7 +347,9 @@ function runHR(s: GameState, head: Employee) {
       notify(s, `RH (délégation) : sureffectif — ${txt}. Développez les ventes, reconvertissez ou réduisez l'équipe.`, 'alerte', 'rh');
     }
   }
-  // 5. congés pour les salariés épuisés (pas plus de 15 % de l'effectif absent)
+  // 5. politique sociale : augmentations, promotions, entretiens, qualité de vie
+  items.push(...runSocial(s, throughput(head)));
+  // 6. congés pour les salariés épuisés (pas plus de 15 % de l'effectif absent)
   const absent = () => s.employees.filter(e => e.status === 'congé').length;
   for (const e of s.employees.filter(e => !e.isFounder && e.status === 'actif' && e.fatigue >= r.fatigueLeave).sort((a, b) => b.fatigue - a.fatigue)) {
     if (absent() >= Math.max(1, Math.floor(s.employees.length * 0.15))) break;
