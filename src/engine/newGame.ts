@@ -1,5 +1,6 @@
 // Création d'une nouvelle partie.
 import { defaultWealth } from './systems/wealth';
+import { defaultSocial } from './systems/social';
 import { compactState } from './compact';
 import type { CompanyIdentity, DelegationRules, Difficulty, Employee, GameState, Logo, SectorId } from './types';
 import { book, currentMonth, notify, uid } from './core';
@@ -58,7 +59,7 @@ export function createGame(p: NewGameParams): GameState {
 export function defaultDelegation(): DelegationRules {
   return {
     operations: { enabled: false, maxTeam: 6, maxProjectsPerPerson: 1, includeFounder: true, autoAccelerate: true, autoDeliver: true, autoPM: true },
-    rh: { enabled: false, mode: 'charge', loadMax: 85, streak: {}, lastStaffAlert: -99, targets: {}, maxOverPct: 8, fatigueLeave: 75, autoRecruit: true, channel: 'annonce', level: 'confirmé' },
+    rh: { enabled: false, mode: 'charge', loadMax: 85, streak: {}, lastStaffAlert: -99, targets: {}, maxOverPct: 8, fatigueLeave: 75, autoRecruit: true, channel: 'annonce', level: 'confirmé', social: defaultSocial() },
     commercial: { enabled: false, minInterest: 25, quoteMode: 'validation', pricePct: 97, minMargin: 0.2, maxDiscount: 0.1, campaignBudget: 0 },
     finance: { enabled: false, remindAfter: 7, autoCollect: true, collectAfter: 45 },
   };
@@ -71,7 +72,7 @@ export function migrate(raw: any): GameState {
   for (const m of s.months) m.subsRevenue ??= 0;
   s.delegation ??= defaultDelegation(); s.delegationLog ??= [];
   s.wealth = { ...defaultWealth(), ...(s.wealth ?? {}) };
-  { const rh = s.delegation.rh as any; rh.mode ??= Object.keys(rh.targets ?? {}).length ? 'cibles' : 'charge'; rh.loadMax ??= 85; rh.streak ??= {}; rh.lastStaffAlert ??= -99; }
+  { const rh = s.delegation.rh as any; rh.mode ??= Object.keys(rh.targets ?? {}).length ? 'cibles' : 'charge'; rh.loadMax ??= 85; rh.streak ??= {}; rh.lastStaffAlert ??= -99; rh.social = { ...defaultSocial(), ...(rh.social ?? {}) }; }
   (s.delegation.operations as any).includeFounder ??= true; (s.delegation.commercial as any).pricePct ??= 97;
   compactState(s);
   return s;

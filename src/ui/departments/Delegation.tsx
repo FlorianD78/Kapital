@@ -1,3 +1,5 @@
+import { eur } from '../../engine/core';
+import { socialClimate } from '../../engine/systems/social';
 import { staffingNeeds } from '../cached';
 // Réglages de délégation d'un département + journal des actions du responsable.
 
@@ -141,6 +143,7 @@ function HRRules({ s, set }: { s: GameState; set: (p: any) => void }) {
         <Field label={`Congés automatiques au-delà de ${r.fatigueLeave} de fatigue`} hint="Jamais plus de 15 % de l'effectif absent."><Slider value={r.fatigueLeave} onChange={v => set({ fatigueLeave: v })} min={50} max={95} step={5} /></Field>
       </div>
       <Check label="Lancer les campagnes de recrutement pour atteindre l'effectif cible (dans la limite de la réserve de trésorerie)" value={r.autoRecruit} onChange={v => set({ autoRecruit: v })} />
+      <SocialRules s={s} set={set} />
       <p className="text-[11px] text-slate-500">Le responsable RH fait passer les entretiens, propose les offres au meilleur rapport compétence/prétentions et décline les candidatures inutiles. En mode plan de charge, il dimensionne les équipes de production tout seul.</p>
     </>
   );
@@ -196,5 +199,53 @@ export function DelegationSummary({ s }: { s: GameState }) {
         })}
       </div>
     </Card>
+  );
+}
+
+function SocialRules({ s, set }: { s: GameState; set: (p: any) => void }) {
+  const p = s.delegation.rh.social;
+  const setP = (patch: Partial<typeof p>) => set({ social: { ...p, ...patch } });
+  const c = socialClimate(s);
+  return (
+    <div className="border-t border-slate-200 pt-3 mt-1">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-sm font-semibold text-slate-700">Politique sociale</span>
+        <Check label="Confier au responsable RH" value={p.enabled} onChange={v => setP({ enabled: v })} />
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+        <MiniStat label="Satisfaction moyenne" value={`${Math.round(c.satisfaction)}/100`} tone={c.satisfaction < 50 ? 'bad' : c.satisfaction < 62 ? 'warn' : 'good'} />
+        <MiniStat label="Prêts à partir (< 40)" value={c.atRisk} tone={c.atRisk ? 'bad' : 'good'} />
+        <MiniStat label="Sous-payés (> 8 %)" value={c.underpaid} tone={c.underpaid ? 'warn' : 'good'} />
+        <MiniStat label="Sans augmentation > 1 an" value={c.noRaise} tone={c.noRaise ? 'warn' : 'good'} />
+      </div>
+      {p.enabled && (
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label={`Enveloppe d'augmentations : ${p.raiseBudgetPct} % de la masse salariale par an`} hint={`${eur(c.budget, true)} cette année, ${eur(c.spent, true)} engagés. Promotions comprises.`}>
+            <Slider value={p.raiseBudgetPct} onChange={v => setP({ raiseBudgetPct: v })} min={0} max={10} step={0.5} />
+          </Field>
+          <Field label={`Augmentation maximale : ${p.maxRaisePct} % par personne`}><Slider value={p.maxRaisePct} onChange={v => setP({ maxRaisePct: v })} min={2} max={20} /></Field>
+          <Field label={`Qualité de vie : ${eur(p.wellbeingPerHead)} par salarié et par mois`} hint={`Soit ${eur(p.wellbeingPerHead * c.headcount, true)}/mois. Effet maximal vers 100 €. 0 = budget laissé tel quel.`}>
+            <Slider value={p.wellbeingPerHead} onChange={v => setP({ wellbeingPerHead: v })} min={0} max={150} step={10} />
+          </Field>
+          <Field label={`Contre-proposition aux démissions : jusqu'à +${p.counterMaxPct} %`} hint="Seulement pour les éléments clés : responsables, seniors et experts, tiers le plus compétent du métier.">
+            <Slider value={p.counterMaxPct} onChange={v => setP({ counterMaxPct: v })} min={5} max={25} />
+          </Field>
+          <Check label="Promouvoir dès que la compétence le permet" value={p.autoPromote} onChange={v => setP({ autoPromote: v })} />
+          <Check label="Entretiens annuels" value={p.reviews} onChange={v => setP({ reviews: v })} />
+          <Check label="Traiter les démissions sans me solliciter" value={p.counterOffers} onChange={v => setP({ counterOffers: v })} />
+          <Check label="Prime collective si le moral passe sous 45 (au plus 2 fois par an)" value={p.moraleBonus} onChange={v => setP({ moraleBonus: v })} />
+        </div>
+      )}
+      <p className="text-[11px] text-slate-500 mt-2">Chaque jour, le responsable RH traite d'abord les salariés prêts à partir et sous-payés, puis les promotions, les révisions annuelles (personne ne reste plus d'un an sans augmentation) et les entretiens. Il ne dépasse jamais l'enveloppe annuelle.</p>
+    </div>
+  );
+}
+
+function MiniStat({ label, value, tone }: { label: string; value: string | number; tone: 'good' | 'warn' | 'bad' }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-2 py-1.5">
+      <div className="text-[10px] uppercase tracking-wide text-slate-500">{label}</div>
+      <div className={cx('text-sm font-semibold tabular-nums', tone === 'bad' ? 'text-rose-600' : tone === 'warn' ? 'text-amber-700' : 'text-emerald-700')}>{value}</div>
+    </div>
   );
 }

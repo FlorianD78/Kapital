@@ -1,3 +1,4 @@
+import { socialClimate } from '../../engine/systems/social';
 import { metrics } from '../cached';
 import { useState } from 'react';
 import type { GameState } from '../../engine/types';
@@ -48,13 +49,14 @@ export function HR() {
                   <ActionTile icon="🎓" label="Organiser une formation collective" desc="Séminaire, formation métier" onClick={() => setTab('formation')} />
                   <ActionTile icon="⏰" label="Horaires & télétravail" desc={`${s.workHours} h · télétravail ${s.remoteWork ? 'activé' : 'non'}`} onClick={() => setTab('politique')} />
                   <ActionTile icon="💶" label="Primes & rémunérations" desc="Prime collective, augmentations" onClick={() => setTab('politique')} />
-                  <ActionTile icon="🤖" label="Déléguer la gestion RH" desc={s.delegation.rh.enabled ? 'Délégation active' : 'Entretiens, offres, remplacements, congés'} onClick={() => setTab('délégation')} />
+                  <ActionTile icon="🤖" label="Déléguer la gestion RH" desc={s.delegation.rh.enabled ? 'Délégation active' : 'Recrutement, salaires, promotions, démissions'} onClick={() => setTab('délégation')} />
                   <ActionTile icon="📋" label="Évaluer / promouvoir / affecter" desc="Depuis la fiche de chaque salarié" onClick={() => setTab('équipe')} />
                   <ActionTile icon="🛋️" label="Améliorer les conditions de travail" desc={`Confort ${s.premises.comfort}/5`} onClick={() => useGame.getState().open('locaux')} />
                 </div>
               </Card>
               <ProblemsCard s={s} dept="rh" />
             </div>
+            <SocialClimateCard s={s} onDelegate={() => setTab('délégation')} />
             <div className="grid lg:grid-cols-2 gap-4">
               <Card title="Équipe RH"><StaffList s={s} dept="rh" /></Card>
               <NewsCard s={s} dept="rh" />
@@ -219,5 +221,31 @@ function Policy({ s }: { s: GameState }) {
         <div className="text-xs text-slate-500 mt-1">Coût chargé : {eur(bonus * staff.length * (1 + EMPLOYER_CHARGES))} pour {staff.length} salarié(s).</div>
       </Card>
     </div>
+  );
+}
+
+function SocialClimateCard({ s, onDelegate }: { s: GameState; onDelegate: () => void }) {
+  const c = socialClimate(s);
+  const p = s.delegation.rh.social;
+  const managed = s.delegation.rh.enabled && p.enabled && s.employees.some(e => e.isHead && e.role === 'hr');
+  const items: [string, number, string][] = [
+    ['Prêts à partir (satisfaction < 40)', c.atRisk, 'bad'],
+    ['Sous-payés de plus de 8 % par rapport au marché', c.underpaid, 'warn'],
+    ['Sans augmentation depuis plus d\'un an', c.noRaise, 'warn'],
+    ['Promouvables (compétence suffisante)', c.promotable, 'info'],
+    ['Entretien annuel en retard', c.reviewsDue, 'info'],
+  ];
+  return (
+    <Card title="Climat social" className="mb-4" action={managed ? <Badge color="green">géré par les RH</Badge> : <Button size="sm" variant="ghost" onClick={onDelegate}>Confier aux RH</Button>}>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
+        {items.map(([label, n, tone]) => (
+          <div key={label} className="rounded-lg border border-slate-200 px-3 py-2">
+            <div className={cx('text-xl font-semibold tabular-nums', !n ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-600' : tone === 'warn' ? 'text-amber-700' : 'text-indigo-700')}>{n}</div>
+            <div className="text-[11px] text-slate-500 leading-tight">{label}</div>
+          </div>
+        ))}
+      </div>
+      {managed && <p className="text-[11px] text-slate-500 mt-2">Enveloppe d'augmentations de l'année : {eur(c.spent, true)} engagés sur {eur(c.budget, true)} ({p.raiseBudgetPct} % de la masse salariale).</p>}
+    </Card>
   );
 }

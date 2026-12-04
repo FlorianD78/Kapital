@@ -80,7 +80,7 @@ Les salaires, loyers, charges et emprunts sont prélevés en fin de mois. Si la 
 | Responsable | Automatise | Règles |
 |---|---|---|
 | Opérations | affectation des salariés libres, libération des personnes devenues inutiles sur un projet, chefs de projet, accélération des projets en retard, livraisons | taille d'équipe max, projets simultanés par personne |
-| RH | entretiens, offres, refus, campagnes pour atteindre l'effectif cible (remplacement des départs), congés au-delà d'un seuil de fatigue | effectif cible par métier, niveau, canal, dépassement salarial max |
+| RH | recrutement selon le plan de charge (ou effectifs fixés), entretiens, offres, refus, congés au-delà d'un seuil de fatigue ; **politique sociale** : rétention des salariés prêts à partir, promotions, révision annuelle des salaires, entretiens annuels, démissions traitées (contre-proposition aux éléments clés), budget qualité de vie, prime collective si le moral s'effondre | seuil de charge, niveau, canal, dépassement salarial max, enveloppe d'augmentations (% de la masse salariale), augmentation max, contre-proposition max, budget qualité de vie par salarié |
 | Commercial | contacts, relances, rendez-vous, devis (préparés à valider ou envoyés), négociation, campagne continue | marge minimale, remise max, intérêt minimal, budget de campagne |
 | Finance | relances des factures échues, recouvrement des impayés | délais |
 
