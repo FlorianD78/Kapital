@@ -1,9 +1,10 @@
 import { Wealth } from './departments/Wealth';
+import { Group } from './departments/Group';
 import { metrics, problems } from './cached';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Bell, Building2, CalendarDays, ChevronsRight, Crown, Euro, FastForward, Handshake, HelpCircle, Inbox, KanbanSquare, LayoutDashboard,
-  Pause, Play, Presentation, Save, Server, SkipForward, Sofa, Target, UserCog, Users, X, Landmark } from 'lucide-react';
+  Pause, Play, Presentation, Save, Server, SkipForward, Sofa, Target, UserCog, Users, X, Landmark, Network } from 'lucide-react';
 import { useGame, type View } from '../store/gameStore';
 import { eur, formatDate, shortDate } from '../engine/core';
 
@@ -39,6 +40,7 @@ const NAV: { view: View; label: string; icon: ReactNode; dept?: string }[] = [
   { view: 'finance', label: 'Finance', icon: <Euro size={18} />, dept: 'finance' },
   { view: 'reunion', label: 'Réunions', icon: <Presentation size={18} /> },
   { view: 'strategie', label: 'Stratégie', icon: <Target size={18} /> },
+  { view: 'groupe', label: 'Groupe & agences', icon: <Network size={18} /> },
   { view: 'patrimoine', label: 'Patrimoine & bourse', icon: <Landmark size={18} /> },
   { view: 'it', label: 'Informatique', icon: <Server size={18} />, dept: 'it' },
   { view: 'accueil', label: 'Accueil', icon: <Inbox size={18} /> },
@@ -248,7 +250,7 @@ function Drawer({ view }: { view: View }) {
   const open = useGame(st => st.open);
   const content: Record<string, ReactNode> = {
     dashboard: <Dashboard />, direction: <Direction />, commercial: <Commercial />, clients: <Clients />, rh: <HR />, finance: <Finance />,
-    operations: <Operations />, it: <IT />, accueil: <Reception />, reunion: <Meetings />, strategie: <Strategy />, patrimoine: <Wealth />, locaux: <Premises />,
+    operations: <Operations />, it: <IT />, accueil: <Reception />, reunion: <Meetings />, strategie: <Strategy />, groupe: <Group />, patrimoine: <Wealth />, locaux: <Premises />,
     openspace: <Premises focus="openspace" />, repos: <Premises focus="repos" />, stockage: <Premises focus="stockage" />, calendrier: <CalendarView />,
   };
   return (

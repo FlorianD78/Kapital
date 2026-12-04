@@ -7,7 +7,7 @@ import { COUNTRIES, INTERNATIONAL_ZONES } from '../../engine/data/world';
 
 import { TIERS, can, gateMessage } from '../../engine/systems/progression';
 import {
-  acquire, closeActivity, closeAgency, createHolding, createSubsidiary, ipoConditions, launchActivity, launchIPO, launchInternational, launchOffer, launchRD,
+  acquire, closeActivity, createHolding, createSubsidiary, ipoConditions, launchActivity, launchIPO, launchInternational, launchOffer, launchRD,
   openAgency, prepareIPO, refreshTargets, sellSubsidiary, strategyCatalog,
 } from '../../engine/systems/strategy';
 import { useGame, run } from '../../store/gameStore';
@@ -17,6 +17,7 @@ import { useS } from './shared';
 export function Strategy() {
   const s = useS();
   const push = useGame(st => st.pushModal);
+  const open = useGame(st => st.open);
   const cat = strategyCatalog(s);
   const m = metrics(s);
   const [sector, setSector] = useState<SectorId>(SECTORS.find(x => x.id !== s.company.sector)!.id);
@@ -64,11 +65,11 @@ export function Strategy() {
           {gate('rd')}
         </Card>
         <Card title="🏙️ Ouvrir un établissement">
-          <p className="text-xs text-slate-500 mb-2">+{cat.agency.desks} postes, présence locale, image renforcée. Loyer {eur(cat.agency.rent)}/mois.</p>
+          <p className="text-xs text-slate-500 mb-2">+{cat.agency.desks} postes, clients de la région rattachés à l'agence, image renforcée. Loyer {eur(cat.agency.rent)}/mois. Nommez ensuite un directeur dans Groupe & agences : il constitue son équipe et prospecte sa région.</p>
           <Select value={city} onChange={setCity} options={[...country.regions.filter(r => r.name !== s.company.region).map(r => ({ value: r.name, label: r.name })), ...(s.internationalUnlocked ? INTERNATIONAL_ZONES.map(z => ({ value: z, label: `🌍 ${z}` })) : [])]} />
           <Button className="mt-2 w-full" variant="primary" disabled={!can(s, 'agency')} onClick={() => run(st => openAgency(st, city))}>Ouvrir ({eur(cat.agency.cost, true)}, {cat.agency.days} j)</Button>
           {gate('agency')}
-          {s.sites.map(x => <div key={x.id} className="flex justify-between items-center text-sm mt-2"><span>📍 {x.city} · {x.desks} postes</span><Button size="sm" variant="ghost" onClick={() => push({ type: 'confirm', title: 'Fermer l\'agence', text: `Fermer l'agence de ${x.city} ? 3 mois de loyer de préavis.`, onConfirm: () => run(st => closeAgency(st, x.id), { confirmed: true }) })}>Fermer</Button></div>)}
+          {s.sites.map(x => <div key={x.id} className="flex justify-between items-center text-sm mt-2"><span>📍 {x.city} · {x.desks} postes{x.directorId ? '' : ' · sans directeur'}</span><Button size="sm" variant="ghost" onClick={() => open('groupe')}>Gérer</Button></div>)}
         </Card>
         <Card title="🌍 Expansion internationale">
           <p className="text-xs text-slate-500">Débloque la prospection à l'étranger (budgets +25 %) et les agences internationales.</p>
