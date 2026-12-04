@@ -356,6 +356,11 @@ export interface SocialPolicy {
   moraleBonus: boolean;        // prime collective si le moral s'effondre
   year: number; spent: number; // consommation de l'enveloppe de l'année en cours (€ de salaire annuel)
   lastMoraleBonus: number;
+  // plan de formation
+  training: boolean;           // le RH inscrit lui-même les salariés aux formations
+  trainingBudgetPct: number;   // budget annuel, en % de la masse salariale
+  trainingMaxAbsentPct: number;// part maximale de l'effectif en formation en même temps
+  trainingSpent: number;       // consommé sur l'année en cours
 }
 
 export interface MarketState {
