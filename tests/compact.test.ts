@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'fs';
+import { readFileSync } from 'fs';
 import { compactState } from '../src/engine/compact';
 import { metrics } from '../src/engine/systems/finance';
 import { isActive } from '../src/engine/systems/projects';
 
-const FIXTURE = '/home/claude/qa/fixture.json';
+const FIXTURE = new URL('./fixtures/midgame.json', import.meta.url);
 
 describe('allègement de l\'état', () => {
-  it.skipIf(!existsSync(FIXTURE))('garde les totaux, les projets en cours et les factures à encaisser', () => {
+  it('garde les totaux, les projets en cours et les factures à encaisser', () => {
     const s = JSON.parse(readFileSync(FIXTURE, 'utf8'));
     s.day += 900; // vieillit artificiellement la partie
     const m0 = metrics(s);

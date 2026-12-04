@@ -8,7 +8,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc",
-    "vercel-build": "npm run build"
+    "vercel-build": "npm run build",
+    "ci": "tsc --noEmit && vitest run && vite build && vite build --mode single"
   },
   "dependencies": {
     "immer": "^11.2.14",
