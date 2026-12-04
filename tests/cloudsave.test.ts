@@ -21,7 +21,7 @@ describe('sauvegarde en ligne', () => {
   it('écrit, découpe et relit une grosse partie, puis la retrouve depuis un autre appareil', async () => {
     const f = fakeDb();
     (globalThis as any).window = { claude: { use: async (n: string) => n === 'db' ? f.db : { id: async () => 'u1' } } };
-    const big = JSON.parse(readFileSync('/home/claude/qa/fixture.json', 'utf8'));
+    const big = JSON.parse(readFileSync(new URL('./fixtures/midgame.json', import.meta.url), 'utf8'));
     const a = new CloudSaveRepository();
     await a.connect();
     expect(a.status).toBe('on');

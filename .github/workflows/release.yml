@@ -1,0 +1,37 @@
+name: Release
+
+# Pousser un tag vX.Y.Z crée une release GitHub avec la version « fichier unique » du jeu
+# (un seul HTML jouable hors ligne) et l'archive du build web.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Verify
+        run: npx tsc --noEmit && npx vitest run
+      - run: npx vite build && npm run build:single
+      - name: Package
+        run: |
+          cp dist-single/index.html "kapital-${GITHUB_REF_NAME}.html"
+          (cd dist && zip -qr "../kapital-web-${GITHUB_REF_NAME}.zip" .)
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "kapital-${GITHUB_REF_NAME}.html" "kapital-web-${GITHUB_REF_NAME}.zip" \
+            --title "Kapital $GITHUB_REF_NAME" --generate-notes

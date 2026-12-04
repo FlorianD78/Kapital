@@ -130,19 +130,26 @@ Onglet **Patrimoine & bourse** : de quoi jouer une fois l'entreprise automatisé
 
 Les revenus du patrimoine (intérêts, loyers, plus-values) entrent dans le résultat mais pas dans le chiffre d'affaires ; le patrimoine net entre dans la valorisation.
 
-## Déploiement sur Vercel
+## CI/CD (GitHub Actions)
 
-Le projet est prêt pour Vercel (site statique, aucune variable d'environnement) :
+| Workflow | Déclencheur | Ce qu'il fait |
+|---|---|---|
+| `ci.yml` › **verify** | chaque push sur `main` et chaque pull request | `npm ci`, typage (`tsc`), tests (`vitest`, rapport JUnit), build web et build fichier unique, tailles dans le résumé, builds en artefacts |
+| `ci.yml` › **deploy** | après **verify** réussi | PR : déploiement Vercel de prévisualisation + lien commenté sur la PR. `main` : déploiement de production |
+| `release.yml` | tag `vX.Y.Z` | vérifie, construit et publie une release GitHub avec `kapital-vX.Y.Z.html` (jeu en un seul fichier) et l'archive du build web |
+| `dependabot.yml` | hebdomadaire / mensuel | mises à jour npm groupées et actions GitHub |
 
-- `vercel.json` : framework Vite, `npm ci`, `npm run build`, sortie `dist/`, cache long des fichiers `assets/`.
-- Node 18 ou plus (`engines` dans `package.json`).
+En local, `npm run ci` enchaîne les mêmes vérifications.
 
-Deux façons de déployer :
+### Mise en route du déploiement
 
-1. **Depuis Git** : pousser le dossier sur un dépôt GitHub/GitLab, puis « Add New › Project » sur vercel.com et importer le dépôt. Vercel lit `vercel.json`, rien à régler.
-2. **En ligne de commande** : `npm i -g vercel`, puis `vercel` (aperçu) et `vercel --prod` dans ce dossier.
+1. Créer le projet sur Vercel (import du dépôt, ou `vercel link` en local) — `vercel.json` désactive les déploiements automatiques de l'intégration Git : c'est la CI qui déploie, et seulement si les tests passent.
+2. Récupérer `orgId` et `projectId` (fichier `.vercel/project.json` après `vercel link`, ou Settings du projet) et créer un jeton sur vercel.com › Account Settings › Tokens.
+3. Dans GitHub › Settings › Secrets and variables › Actions, ajouter `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
 
-Sauvegardes sur la version web : elles sont stockées dans le navigateur (IndexedDB, plusieurs centaines de Mo disponibles), propres à chaque appareil. L'export/import `.json` permet de transférer une partie. La sauvegarde en ligne n'existe que dans la version artefact Claude.
+Sans ces secrets, la CI tourne normalement et le job de déploiement s'arrête avec un avertissement.
+
+Sauvegardes sur la version web : elles sont stockées dans le navigateur (IndexedDB), propres à chaque appareil. L'export/import `.json` permet de transférer une partie. La sauvegarde en ligne n'existe que dans la version artefact Claude.
 
 ## Performances des grosses parties
 
