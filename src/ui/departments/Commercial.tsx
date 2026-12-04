@@ -12,6 +12,7 @@ import { ActionTile, Badge, Button, Card, Empty, Progress, Stat, Table, Tabs, cx
 import { DeptHeader, NewsCard, ProblemsCard, StaffList, useS } from './shared';
 import { DelegationPanel } from './Delegation';
 import { CapacitySummary } from './Capacity';
+import { segmentLabel, segmentReport } from '../../engine/systems/targeting';
 
 type Tab = 'vue' | 'prospects' | 'opportunités' | 'campagnes' | 'marché' | 'délégation';
 
@@ -185,6 +186,7 @@ function Campaigns({ s }: { s: GameState }) {
   return (
     <div>
       <div className="flex justify-between mb-3"><span className="text-sm text-slate-500">{s.campaigns.filter(c => c.endDay > s.day).length} campagne(s) en cours</span><Button variant="primary" onClick={() => push({ type: 'campaign' })}>+ Nouvelle campagne</Button></div>
+      <SegmentCard s={s} />
       {!list.length && <Empty icon="📣" title="Aucune campagne" text="Une campagne génère des prospects chaque jour selon le budget, la cible et les commerciaux affectés." />}
       <div className="grid md:grid-cols-2 gap-3">
         {list.map(c => {
@@ -206,6 +208,35 @@ function Campaigns({ s }: { s: GameState }) {
         })}
       </div>
     </div>
+  );
+}
+
+function SegmentCard({ s }: { s: GameState }) {
+  const [all, setAll] = useState(false);
+  const r = s.delegation.commercial;
+  const segs = segmentReport(s, { territory: r.territory, quality: r.quality === 'auto' ? 'qualifié' : r.quality });
+  const tested = segs.filter(x => x.leads > 0);
+  const rows = all ? segs : tested.length ? tested : segs.slice(0, 6);
+  const best = segs[0]?.roi ?? 1;
+  return (
+    <Card title="Rendement par segment" className="mb-4" action={<button className="text-xs text-indigo-600" onClick={() => setAll(!all)}>{all ? 'Segments testés' : 'Tous les segments'}</button>}>
+      <p className="text-[11px] text-slate-500 mb-2">Prospects issus de campagnes, suivis jusqu'à la signature. « Rendement attendu » combine les résultats mesurés et une estimation a priori (secteur de prédilection, taille), d'autant plus fiable que le segment a été testé.</p>
+      <Table head={['Segment', 'Prospects', 'Coût', 'Opport.', 'Signés', 'CA signé', 'Marge', 'Marge / € mesurée', 'Rendement attendu']}>
+        {rows.map(x => (
+          <tr key={x.key}>
+            <td className="py-1.5 px-2 whitespace-nowrap text-xs">{segmentLabel(x.sector, x.size)}</td>
+            <td className="px-2 tabular-nums">{x.leads}{x.leads > x.closed && <span className="text-slate-400 text-xs"> ({x.leads - x.closed} en cours)</span>}</td>
+            <td className="px-2 tabular-nums">{eur(x.cost, true)}</td>
+            <td className="px-2 tabular-nums">{x.opps}</td>
+            <td className="px-2 tabular-nums">{x.won}{x.closed ? <span className="text-slate-400 text-xs"> ({Math.round(x.won / x.closed * 100)} %)</span> : null}</td>
+            <td className="px-2 tabular-nums">{eur(x.revenue, true)}</td>
+            <td className="px-2 tabular-nums">{eur(x.margin, true)}</td>
+            <td className="px-2 tabular-nums">{x.observedRoi === null ? <span className="text-slate-400 text-xs">pas assez de recul</span> : `${x.observedRoi.toFixed(1).replace('.', ',')} €`}</td>
+            <td className="px-2"><div className="flex items-center gap-1.5"><div className="w-16 h-1.5 bg-slate-100 rounded"><div className="h-1.5 rounded bg-indigo-500" style={{ width: `${Math.max(4, x.roi / best * 100)}%` }} /></div><span className="text-xs tabular-nums">{x.roi.toFixed(1).replace('.', ',')} €</span><span className="text-[10px] text-slate-400">{Math.round(x.confidence * 100)} % mesuré</span></div></td>
+          </tr>
+        ))}
+      </Table>
+    </Card>
   );
 }
 
