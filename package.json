@@ -12,6 +12,7 @@
     "ci": "tsc --noEmit && vitest run && vite build && vite build --mode single"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "immer": "^11.2.14",
     "lucide-react": "^1.85.0",
     "react": "^18.3.1",
