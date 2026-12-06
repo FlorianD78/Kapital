@@ -4,7 +4,7 @@ import { metrics, problems } from './cached';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Bell, Building2, CalendarDays, ChevronsRight, Crown, Euro, FastForward, Handshake, HelpCircle, Inbox, KanbanSquare, LayoutDashboard,
-  Pause, Play, Presentation, Save, Server, SkipForward, Sofa, Target, UserCog, Users, X, Landmark, Network } from 'lucide-react';
+  Pause, Play, Presentation, Save, Server, SkipForward, Sofa, Target, UserCog, Users, X, Landmark, Network, LayoutGrid } from 'lucide-react';
 import { useGame, type View } from '../store/gameStore';
 import { eur, formatDate, shortDate } from '../engine/core';
 
@@ -76,6 +76,11 @@ function useClock() {
 
 function GameShell() {
   useClock();
+  // onglet masqué ou téléphone verrouillé : la partie se met en pause
+  useEffect(() => {
+    const h = () => { if (document.hidden && useGame.getState().speed) useGame.getState().setSpeed(0); };
+    document.addEventListener('visibilitychange', h); return () => document.removeEventListener('visibilitychange', h);
+  }, []);
   const view = useGame(s => s.view);
   const setSpeed = useGame(s => s.setSpeed);
   const tick = useGame(s => s.tick);
@@ -121,7 +126,7 @@ function TopBar() {
   const [bell, setBell] = useState(false);
   const unread = s.notifications.filter(n => !n.read).length;
   return (
-    <header className="bg-slate-900 text-white flex items-center gap-3 px-3 h-14 shrink-0 shadow-md z-20">
+    <header className="bg-slate-900 text-white shrink-0 shadow-md z-20 safe-top"><div className="flex items-center gap-1.5 sm:gap-3 pl-2 pr-3 sm:px-3 h-14">
       <button onClick={() => open('direction')} className="flex items-center gap-2 shrink-0">
         <LogoMark logo={s.company.logo} size={32} />
         <div className="text-left min-w-0 hidden sm:block">
@@ -132,39 +137,39 @@ function TopBar() {
       <div className="h-8 w-px bg-slate-700 hidden md:block" />
       <button onClick={() => open('calendrier')} className="text-left shrink-0">
         <div className="text-[11px] text-slate-400 leading-tight">Jour {s.day + 1}</div>
-        <div className="text-sm font-medium leading-tight capitalize whitespace-nowrap"><span className="hidden sm:inline">{formatDate(s.day, true)}</span><span className="sm:hidden">{shortDate(s.day)}</span></div>
+        <div className="text-sm font-medium leading-tight capitalize whitespace-nowrap"><span className="hidden sm:inline">{formatDate(s.day, true)}</span><span className="sm:hidden">{shortDate(s.day).slice(0, 5)}</span></div>
       </button>
       <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar">
-        <Kpi label="Trésorerie" value={eur(s.cash, true)} tone={s.cash < 0 ? 'bad' : s.cash < s.cashReserve ? 'warn' : 'good'} sub={delta ? `${delta > 0 ? '+' : ''}${eur(delta, true)}` : undefined} onClick={() => open('finance')} />
+        <Kpi label={<><span className="sm:hidden">Tréso</span><span className="hidden sm:inline">Trésorerie</span></>} value={eur(s.cash, true)} tone={s.cash < 0 ? 'bad' : s.cash < s.cashReserve ? 'warn' : 'good'} sub={delta ? `${delta > 0 ? '+' : ''}${eur(delta, true)}` : undefined} onClick={() => open('finance')} />
         <Kpi label="CA 12 mois" value={eur(m.revenue12, true)} onClick={() => open('finance')} />
         <Kpi label="CA du mois" value={eur(m.revenueMonth, true)} onClick={() => open('finance')} />
         <Kpi label="Réputation" value={`${Math.round(s.reputation)}/100`} onClick={() => open('dashboard')} bar={s.reputation / 100} />
         <Kpi label="Effectif" value={`${s.employees.length} / ${m.capacity}`} onClick={() => open('rh')} tone={s.employees.length >= m.capacity ? 'warn' : undefined} />
       </div>
-      <div className="flex items-center gap-0.5 bg-slate-800 rounded-lg p-0.5">
+      <div className="flex items-center gap-0.5 bg-slate-800 rounded-lg p-0.5 shrink-0">
         <TimeBtn active={speed === 0} onClick={() => setSpeed(0)} title="Pause (Espace)"><Pause size={15} /></TimeBtn>
         <TimeBtn active={speed === 1} onClick={() => setSpeed(1)} title="Vitesse normale"><Play size={15} /></TimeBtn>
         <TimeBtn active={speed === 2} onClick={() => setSpeed(2)} title="Rapide"><FastForward size={15} /></TimeBtn>
-        <TimeBtn active={speed === 3} onClick={() => setSpeed(3)} title="Très rapide"><ChevronsRight size={15} /></TimeBtn>
+        <span className="hidden min-[400px]:contents"><TimeBtn active={speed === 3} onClick={() => setSpeed(3)} title="Très rapide"><ChevronsRight size={15} /></TimeBtn></span>
       </div>
       <button onClick={() => tick(1)} className="hidden sm:flex items-center gap-1.5 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium rounded-lg px-3 py-1.5" title="Jour suivant (N)"><SkipForward size={15} /> Jour suivant</button>
       <button onClick={() => tick(7)} className="hidden lg:block text-xs text-slate-300 hover:text-white px-1.5" title="Avancer d'une semaine (s'arrête sur les événements)">+7 j</button>
       <div className="relative">
         <button onClick={() => { setBell(!bell); }} className="relative p-2 rounded-lg hover:bg-slate-800" aria-label="Notifications">
           <Bell size={18} />
-          {unread > 0 && <span className="absolute -top-0.5 -right-0.5 bg-rose-500 text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">{unread > 99 ? '99+' : unread}</span>}
+          {unread > 0 && <span className="absolute top-0 right-0 bg-rose-500 text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">{unread > 99 ? '99+' : unread}</span>}
         </button>
         {bell && <NotifPanel onClose={() => setBell(false)} />}
       </div>
-      <button onClick={() => push({ type: 'saves' })} className="p-2 rounded-lg hover:bg-slate-800" title="Sauvegardes"><Save size={18} /></button>
+      <button onClick={() => push({ type: 'saves' })} className="p-2 rounded-lg hover:bg-slate-800 hidden sm:block" title="Sauvegardes"><Save size={18} /></button>
       <button onClick={() => push({ type: 'help' })} className="p-2 rounded-lg hover:bg-slate-800 hidden sm:block" title="Aide"><HelpCircle size={18} /></button>
-    </header>
+    </div></header>
   );
 }
 
-function Kpi({ label, value, sub, tone, onClick, bar }: { label: string; value: string; sub?: string; tone?: 'good' | 'bad' | 'warn'; onClick?: () => void; bar?: number }) {
+function Kpi({ label, value, sub, tone, onClick, bar }: { label: ReactNode; value: string; sub?: string; tone?: 'good' | 'bad' | 'warn'; onClick?: () => void; bar?: number }) {
   return (
-    <button onClick={onClick} className="px-2.5 py-1 rounded-lg hover:bg-slate-800 text-left shrink-0">
+    <button onClick={onClick} className="px-1.5 sm:px-2.5 py-1 rounded-lg hover:bg-slate-800 text-left shrink-0">
       <div className="text-[10px] uppercase tracking-wide text-slate-400 leading-tight">{label}</div>
       <div className={cx('text-sm font-semibold tabular-nums leading-tight', tone === 'bad' ? 'text-rose-400' : tone === 'warn' ? 'text-amber-300' : tone === 'good' ? 'text-emerald-300' : 'text-white')}>
         {value}{sub && <span className={cx('ml-1 text-[10px] font-normal', sub.startsWith('+') ? 'text-emerald-400' : 'text-rose-400')}>{sub}</span>}
@@ -232,17 +237,59 @@ function SideNav() {
   );
 }
 
+const MOBILE_MAIN: View[] = ['office', 'operations', 'commercial', 'rh'];
+
 function MobileNav() {
+  const s = useGame(st => st.game!);
   const open = useGame(st => st.open);
   const view = useGame(st => st.view);
   const tick = useGame(st => st.tick);
+  const push = useGame(st => st.pushModal);
+  const [menu, setMenu] = useState(false);
+  const counts = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const n of NAV) if (n.dept) out[n.view] = problems(s, n.dept as any).filter(p => p.level !== 'info').length;
+    return out;
+  }, [s]);
+  const others = Object.entries(counts).filter(([v]) => !MOBILE_MAIN.includes(v as View)).reduce((a, [, c]) => a + c, 0);
+  const go = (v: View) => { setMenu(false); open(v); };
+  const item = (n: typeof NAV[number]) => (
+    <button key={n.view} onClick={() => go(n.view)} className={cx('relative flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-1 text-[10px] min-w-0', view === n.view ? 'text-indigo-600 font-semibold' : 'text-slate-500')}>
+      {n.icon}<span className="truncate max-w-full">{n.label.split(' ')[0]}</span>
+      {counts[n.view] > 0 && <span className="absolute top-0.5 right-[calc(50%-18px)] bg-rose-500 text-white text-[9px] font-bold rounded-full min-w-[15px] h-[15px] px-0.5 flex items-center justify-center">{counts[n.view]}</span>}
+    </button>
+  );
   return (
-    <nav className="md:hidden flex bg-white border-t border-slate-200 overflow-x-auto no-scrollbar shrink-0">
-      <button onClick={() => tick(1)} className="flex flex-col items-center px-3 py-1.5 text-[10px] text-indigo-600 font-semibold"><SkipForward size={18} />Jour +1</button>
-      {NAV.map(n => (
-        <button key={n.view} onClick={() => open(n.view)} className={cx('flex flex-col items-center px-3 py-1.5 text-[10px] whitespace-nowrap', view === n.view ? 'text-indigo-600' : 'text-slate-500')}>{n.icon}{n.label.split(' ')[0]}</button>
-      ))}
-    </nav>
+    <>
+      <nav className="md:hidden flex items-stretch bg-white border-t border-slate-200 shrink-0 safe-bottom z-30">
+        <button onClick={() => tick(1)} className="flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-1 text-[10px] text-indigo-600 font-semibold"><SkipForward size={18} />Jour +1</button>
+        {MOBILE_MAIN.map(v => item(NAV.find(n => n.view === v)!))}
+        <button onClick={() => setMenu(!menu)} className={cx('relative flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-1 text-[10px]', menu ? 'text-indigo-600 font-semibold' : 'text-slate-500')} aria-label="Toutes les rubriques">
+          <LayoutGrid size={18} />Menu
+          {others > 0 && <span className="absolute top-0.5 right-[calc(50%-18px)] bg-rose-500 text-white text-[9px] font-bold rounded-full min-w-[15px] h-[15px] px-0.5 flex items-center justify-center">{others}</span>}
+        </button>
+      </nav>
+      {menu && (
+        <div className="md:hidden fixed inset-0 z-40 bg-slate-900/40" onMouseDown={e => { if (e.target === e.currentTarget) setMenu(false); }}>
+          <div className="sheet-in absolute bottom-0 inset-x-0 bg-white rounded-t-2xl shadow-2xl p-3 pb-4 safe-bottom max-h-[80dvh] overflow-y-auto">
+            <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto mb-3" />
+            <div className="grid grid-cols-4 gap-1">
+              {NAV.map(n => (
+                <button key={n.view} onClick={() => go(n.view)} className={cx('relative flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-[11px] leading-tight text-center', view === n.view ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-600 active:bg-slate-100')}>
+                  {n.icon}<span>{n.label}</span>
+                  {counts[n.view] > 0 && <span className="absolute top-1 right-2 bg-rose-500 text-white text-[9px] font-bold rounded-full min-w-[15px] h-[15px] px-0.5 flex items-center justify-center">{counts[n.view]}</span>}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100">
+              <button onClick={() => { setMenu(false); tick(7); }} className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-100 py-2 text-xs font-medium"><FastForward size={14} />+7 jours</button>
+              <button onClick={() => { setMenu(false); push({ type: 'saves' }); }} className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-100 py-2 text-xs font-medium"><Save size={14} />Sauvegardes</button>
+              <button onClick={() => { setMenu(false); push({ type: 'help' }); }} className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-100 py-2 text-xs font-medium"><HelpCircle size={14} />Aide</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -269,7 +316,7 @@ function Drawer({ view }: { view: View }) {
 function Toasts() {
   const toasts = useGame(st => st.toasts);
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 w-[min(560px,92vw)] pointer-events-none">
+    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 w-[min(560px,92vw)] pointer-events-none">
       {toasts.map(t => (
         <div key={t.id} className={cx('toast-in rounded-xl px-4 py-2.5 text-sm shadow-xl border pointer-events-auto', t.kind === 'err' ? 'bg-rose-600 text-white border-rose-700' : t.kind === 'ok' ? 'bg-slate-900 text-white border-slate-800' : 'bg-white text-slate-800 border-slate-200')}>
           {t.kind === 'err' ? '⛔ ' : t.kind === 'ok' ? '✓ ' : ''}{t.text}
