@@ -262,7 +262,7 @@ export function metrics(s: GameState, light = false): Metrics {
   const sector = SECTOR_MAP[s.company.sector];
   const revenueBased = revenue12 * sector.valuationMultiple * clamp(1 + growth, 0.6, 2);
   const profitBased = Math.max(0, profit12) * 9;
-  const subsValue = s.subsidiaries.reduce((a, x) => a + x.monthlyRevenue * 12 * SECTOR_MAP[x.sector].valuationMultiple * x.ownership, 0);
+  const subsValue = s.subsidiaries.reduce((a, x) => a + (x.monthlyRevenue * 12 * SECTOR_MAP[x.sector].valuationMultiple + (x.cash ?? 0)) * x.ownership, 0);
   const offersValue = s.offers.reduce((a, o) => a + o.customers * o.price * 12 * 4, 0);
   const valuation = Math.max(s.cash - debt + wealthNet, (revenueBased * 0.6 + profitBased * 0.4) * (0.8 + s.reputation / 250) + subsValue + offersValue + s.cash - debt + wealthNet);
   return {

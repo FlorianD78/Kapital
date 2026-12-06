@@ -128,6 +128,12 @@ Vue « Groupe & agences » (`src/ui/departments/Group.tsx`, moteur `src/engine/s
 | Recrutement international | Après l'expansion internationale : +50 % de candidatures, profils meilleurs, coût ×1,6, préavis +20 j, prétentions +6 %, relocalisation 6 000 € (sauf pour une agence à l'étranger). |
 | Comptes par entité | Chaque mois : CA des projets rattachés, salaires chargés, loyers, achats et sous-traitance par établissement ; coût des salariés prêtés à un autre établissement refacturé (« mises à disposition ») ; frais de structure au siège. Historique mensuel des filiales (CA, résultat, effectif, marge). |
 | Organigramme | Dirigeant → responsables de département du siège et directeurs d'agence → équipes. |
+| Pilotage | Onglet « Pilotage » : meilleure marge, plus forte croissance, entité à surveiller ; alertes (agence en perte 3 mois de suite, sans directeur, pleine ; filiale en perte 3 mois de suite, sans dirigeant), notifiées une fois à la clôture du mois ; classement trimestriel des entités (CA, croissance vs trimestre précédent, résultat, marge, CA par personne). |
+| Filiales pilotées (`src/engine/systems/subsidiaries.ts`) | Dirigeant externe (honoraires de chasse 20 %) ou cadre senior du siège ; stratégie croissance / équilibre / rentabilité ; dividende mensuel 0-100 % (la trésorerie conservée finance jusqu'à +5 pts de croissance) ; dividende exceptionnel (réserves seulement, pas le capital injecté) ; augmentation de capital ; ouverture du capital (51 % minimum) et rachat des minoritaires. Par défaut (sans dirigeant, équilibre, 100 %), une filiale se comporte exactement comme avant. |
+
+## Mobile
+
+Barre du bas (Jour +1, Locaux, Projets, Commercial, RH, Menu avec toutes les rubriques et leurs alertes), fenêtres en plein écran, zones sûres iOS, première colonne des tableaux fixe pendant le défilement, pause automatique quand l'onglet est masqué. Manifeste et icônes dans `public/` : le jeu s'installe sur l'écran d'accueil depuis Vercel.
 
 ## Patrimoine & bourse (fin de partie)
 

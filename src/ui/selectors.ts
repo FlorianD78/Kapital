@@ -1,5 +1,6 @@
 // Sélecteurs d'interface : tout est calculé depuis l'état réel du jeu.
 import type { DeptId, Employee, GameState, RoomType } from '../engine/types';
+import { groupAlerts } from '../engine/systems/agencies';
 import { ALL_ROLES } from '../engine/data/sectors';
 import { metrics } from '../engine/systems/finance';
 import { isActive } from '../engine/systems/projects';
@@ -71,6 +72,7 @@ export function problems(s: GameState, dept?: DeptId | 'all'): Problem[] {
   if (unhappy.length) out.push({ dept: 'rh', text: `${unhappy.length} salarié(s) très insatisfait(s)`, level: 'danger', view: 'rh' });
   const idle = s.employees.filter(e => e.status === 'actif' && ALL_ROLES[e.role]?.production && !e.isFounder && !e.assignments.length);
   if (idle.length) out.push({ dept: 'operations', text: `${idle.length} salarié(s) de production sans projet`, level: 'info', view: 'operations' });
+  for (const a of (s.sites.length || s.subsidiaries.length) ? groupAlerts(s) : []) out.push({ dept: 'direction', text: a.text, level: a.level, view: 'groupe' });
   if (s.employees.length >= m.capacity) out.push({ dept: 'direction', text: `Locaux complets (${s.employees.length}/${m.capacity} postes)`, level: 'alerte', view: 'locaux' });
   if (s.it.incidentUntil > s.day) out.push({ dept: 'it', text: 'Incident informatique en cours', level: 'danger', view: 'it' });
   if (s.it.security === 0 && s.employees.length > 6) out.push({ dept: 'it', text: 'Aucune protection cybersécurité', level: 'alerte', view: 'it' });

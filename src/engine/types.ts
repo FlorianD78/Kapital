@@ -308,7 +308,15 @@ export interface Subsidiary {
   acquiredDay: number; price: number; integration: number; // 0-100
   created?: boolean;
   history?: { index: number; revenue: number; profit: number; headcount: number; margin: number }[];
+  // pilotage par le groupe
+  ceo?: SubCeo;
+  strategy?: SubStrategy;
+  payoutPct?: number;        // part du résultat remontée chaque mois (100 = tout)
+  cash?: number;             // trésorerie conservée par la filiale (réinvestie)
+  retained?: number;         // part de cette trésorerie issue des résultats (distribuable)
 }
+export type SubStrategy = 'croissance' | 'équilibre' | 'rentabilité';
+export interface SubCeo { name: string; skill: number; style: SubStrategy; salary: number; since: number; internal?: boolean }
 
 export interface AcquisitionTarget {
   id: string; name: string; sector: SectorId; headcount: number;
@@ -423,6 +431,7 @@ export interface GameState {
   cashReserve: number;
   premises: Premises;
   sites: Site[];
+  groupAlertKeys?: string[];   // alertes de groupe déjà signalées
   it: ITState;
   employees: Employee[];
   candidates: Candidate[];
