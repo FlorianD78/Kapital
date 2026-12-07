@@ -142,7 +142,9 @@ export function needFocus(s: GameState, size: ClientSize): { type: string; fit: 
 
 // ── Pilotage par la délégation ──
 export function salesPool(s: GameState): Employee[] {
-  return s.employees.filter(e => e.role === 'sales' && e.status === 'actif');
+  // les commerciaux d'une agence dirigée qui prospecte sa région restent à la disposition de leur directeur
+  const local = new Set(s.sites.filter(x => x.directorId && x.policy.prospect).map(x => x.id));
+  return s.employees.filter(e => e.role === 'sales' && e.status === 'actif' && !(e.siteId && local.has(e.siteId)));
 }
 
 /** Prospects en attente de premier contact que la délégation traitera */

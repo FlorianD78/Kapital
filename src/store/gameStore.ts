@@ -17,7 +17,7 @@ setAutoFreeze(false);
 
 export type View =
   | 'office' | 'dashboard' | 'direction' | 'commercial' | 'clients' | 'rh' | 'finance' | 'operations' | 'it' | 'accueil'
-  | 'reunion' | 'strategie' | 'patrimoine' | 'locaux' | 'calendrier' | 'repos' | 'stockage' | 'openspace';
+  | 'reunion' | 'strategie' | 'patrimoine' | 'groupe' | 'locaux' | 'calendrier' | 'repos' | 'stockage' | 'openspace';
 
 export type Modal =
   | { type: 'campaign'; preset?: any } | { type: 'quote'; id: string } | { type: 'recruit'; preset?: any } | { type: 'employee'; id: string }

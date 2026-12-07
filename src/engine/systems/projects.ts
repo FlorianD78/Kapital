@@ -1,11 +1,12 @@
 import { companyById, employeeById, projectById } from '../lookup';
 // Moteur de production : vitesse, qualité, coûts, livraison et satisfaction client.
 import type { ActionResult, Employee, GameState, Opportunity, Pace, Project } from '../types';
-import { addWorkdays, book, chance, clamp, eur, isWorkday, notify, pick, rand, randInt, randRange, round, uid, workdaysBetween } from '../core';
+import { addWorkdays, book, chance, entityMonth, clamp, eur, isWorkday, notify, pick, rand, randInt, randRange, round, uid, workdaysBetween } from '../core';
 import { ALL_ROLES, SECTOR_MAP, roleName } from '../data/sectors';
 import { EMPLOYER_CHARGES, issueInvoice } from './finance';
 import { idealTeamFor } from '../generators';
 import { addReputation, gainXp } from './progression';
+import { siteForClient } from './agencies';
 
 export const BASE_OUTPUT = 5; // unités / jour pour un salarié compétent
 /** Limites d'affectation : projets ponctuels et contrats récurrents sont comptés séparément */
@@ -179,7 +180,13 @@ export function workProjects(s: GameState) {
       for (const id of p.assigned) {
         const e = employeeById(s, id);
         if (!e || e.isFounder || e.status !== 'actif') continue;
-        p.costs.labor += e.salary * (1 + EMPLOYER_CHARGES) / 253 * shareFor(s, e, p.id);
+        const cost = e.salary * (1 + EMPLOYER_CHARGES) / 253 * shareFor(s, e, p.id);
+        p.costs.labor += cost;
+        // salarié d'un autre établissement : son coût est refacturé à l'établissement du projet
+        if (s.sites.length && (e.siteId ?? '') !== (p.siteId ?? '')) {
+          const to = entityMonth(s, p.siteId), from = entityMonth(s, e.siteId);
+          if (to !== from) { to.transfer = (to.transfer ?? 0) + cost; from.transfer = (from.transfer ?? 0) - cost; }
+        }
       }
       if (plan.daily > 0) {
         // pression des délais
@@ -209,6 +216,7 @@ export function workProjects(s: GameState) {
           const mat = p.contractAmount * p.materialsRate * (plan.daily / t) * storageMult;
           p.costs.materials += mat;
           book(s, -round(mat), 'Matériaux', `Achats ${p.name}`);
+          entityMonth(s, p.siteId).purchases += round(mat);
         }
         p.dailyLog.push({ day: s.day, units: round(plan.daily, 0.1), quality: round(plan.quality, 0.1) });
         if (p.dailyLog.length > 60) p.dailyLog.shift();
@@ -257,6 +265,7 @@ export function createProjectFromOpportunity(s: GameState, o: Opportunity): Proj
     description: n.description, type: n.type, contractAmount: q.price, estimatedCost: estimateCost(s, n.work, n.mix, q.price * n.materialsRate),
     startDay: s.day, dueDay: s.day + q.days, difficulty: n.difficulty, work, qSum: 0, qWeight: 0, assigned: [], pace: 'normal', priority: 2,
     qaLevel: q.options.includes('qualité premium') ? 1 : 0, tools: 0, subcontracts: [], costs: { labor: 0, materials: 0, subcontract: 0, other: 0 },
+    siteId: siteForClient(s, client)?.id,
     status: 'à planifier', quote: q, penalties: 0, issues: [], materialsRate: n.materialsRate, dailyLog: [], idealTeam: idealTeamFor(n.work), invoicedMilestone: false,
     recurring: n.recurring ? { ...n.recurring, monthlyFee: round(q.price / n.recurring.months), monthIndex: 0, monthDone: 0, monthsDone: 0, scoreSum: 0 } : undefined,
   };
@@ -368,6 +377,7 @@ export function subcontract(s: GameState, projectId: string, role: string, pct: 
   if (q.units < 1) return { ok: false, error: 'Rien à sous-traiter sur ce métier.' };
   if (s.cash < q.cost) return { ok: false, error: `Trésorerie insuffisante (${eur(q.cost)}).` };
   book(s, -q.cost, 'Sous-traitance', `Sous-traitance ${roleName(role)} — ${p.name}`);
+  entityMonth(s, p.siteId).purchases += q.cost;
   p.costs.subcontract += q.cost;
   p.subcontracts.push({ role, units: q.units, done: 0, cost: q.cost, quality: 52 + rand(s) * 14 });
   p.work[role].total = p.work[role].total; // la sous-traitance contribue directement au reste à faire

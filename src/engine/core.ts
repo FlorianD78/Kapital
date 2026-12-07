@@ -77,6 +77,14 @@ export function book(s: GameState, amount: number, category: LedgerCategory, lab
   m.byCategory[category] = (m.byCategory[category] ?? 0) + amount;
 }
 
+/** Compte direct d'un établissement pour le mois en cours (« hq » = siège) */
+export function entityMonth(s: GameState, siteId?: string | null) {
+  const key = siteId && s.sites.some(x => x.id === siteId) ? siteId : 'hq';
+  const m = currentMonth(s);
+  m.bySite ??= {};
+  return (m.bySite[key] ??= { revenue: 0, salaries: 0, rent: 0, purchases: 0, headcount: 0 });
+}
+
 export function currentMonth(s: GameState) {
   const idx = monthIndex(s.day);
   let m = s.months[s.months.length - 1];

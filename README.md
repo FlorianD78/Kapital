@@ -115,6 +115,20 @@ Sans responsable, deux actions ponctuelles restent disponibles : « Affecter aut
 - **Nouvel événement** : ajouter un `EventDef` dans `engine/systems/events.ts` (poids, conditions, choix, effets).
 - **Nouvelle action de département** : écrire la fonction dans le système concerné, puis l'exposer dans le module `ui/departments/…`.
 
+## Groupe & agences
+
+Vue « Groupe & agences » (`src/ui/departments/Group.tsx`, moteur `src/engine/systems/agencies.ts`).
+
+| Élément | Fonctionnement |
+|---|---|
+| Rattachement | Un client signé dans la région d'une agence (ou dans sa zone, à l'étranger) donne un projet rattaché à l'agence (`Project.siteId`). La délégation Opérations staffe d'abord avec l'équipe locale (un déplacement compte comme 1,5 projet de charge). |
+| Locaux | Format bureau (30 postes) → agence (60) → pôle régional (120) ; postes, confort 1-5 (satisfaction de l'équipe locale), loyer selon le format (×1,6 à l'étranger). |
+| Directeur d'agence | Confirmé au moins, pas responsable de département au siège. Il recrute l'équipe locale selon la charge de l'agence (2 campagnes à la fois, hors capacité RH du siège), fait les entretiens et les offres, prospecte la région avec les commerciaux de l'agence. Sans directeur : −3 de satisfaction pour l'équipe locale. Formé au management : +3. |
+| Délégation RH du siège | Ne recrute plus pour les agences dirigées (leur charge, leurs effectifs et leurs postes sortent de son périmètre). Siège plein : les recrues vont dans une agence sans directeur qui a de la place. |
+| Recrutement international | Après l'expansion internationale : +50 % de candidatures, profils meilleurs, coût ×1,6, préavis +20 j, prétentions +6 %, relocalisation 6 000 € (sauf pour une agence à l'étranger). |
+| Comptes par entité | Chaque mois : CA des projets rattachés, salaires chargés, loyers, achats et sous-traitance par établissement ; coût des salariés prêtés à un autre établissement refacturé (« mises à disposition ») ; frais de structure au siège. Historique mensuel des filiales (CA, résultat, effectif, marge). |
+| Organigramme | Dirigeant → responsables de département du siège et directeurs d'agence → équipes. |
+
 ## Patrimoine & bourse (fin de partie)
 
 Onglet **Patrimoine & bourse** : de quoi jouer une fois l'entreprise automatisée.

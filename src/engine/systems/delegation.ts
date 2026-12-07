@@ -12,6 +12,7 @@ import { can } from './progression';
 import { MAX_RECURRING } from './projects';
 import { runSocial } from './social';
 import { runCampaigns } from './targeting';
+import { director, siteNeeds } from './agencies';
 import { capacityReport, founderProduces, monthlyOutput, needMonthlyLoad, staffingNeeds } from './capacity';
 
 export type DelegDept = 'operations' | 'rh' | 'commercial' | 'finance';
@@ -122,7 +123,7 @@ function recurringMonthlyRaw(s: GameState, e: Employee) {
     .reduce((a, p) => a + (p.work[e.role]?.total ?? 0) / Math.max(1, p.assigned.length), 0);
 }
 
-function freeProducers(s: GameState, role: string, maxProjects: number, exclude: string[], forRecurring = false, extraMonthly = 0) {
+function freeProducers(s: GameState, role: string, maxProjects: number, exclude: string[], forRecurring = false, extraMonthly = 0, site?: string) {
   const L = staffCtx?.loads ?? new Map<string, { main: number; recurring: number }>();
   const ld = (e: Employee) => { let v = L.get(e.id); if (!v) { v = loads(s, e); L.set(e.id, v); } return v; };
   const source = staffCtx ? (staffCtx.byRole.get(role) ?? []) : s.employees;
@@ -136,7 +137,12 @@ function freeProducers(s: GameState, role: string, maxProjects: number, exclude:
       if (forRecurring) return l.recurring < MAX_RECURRING && recurringMonthly(s, e) + extraMonthly <= monthlyOutput(s, e) * 0.85;
       return l.main < maxProjects;
     })
-    .sort((a, b) => { const la = ld(a), lb = ld(b); return (la.main + la.recurring) - (lb.main + lb.recurring) || employeeOutput(s, b) - employeeOutput(s, a); });
+    // multi-sites : l'équipe de l'établissement du projet passe d'abord (un déplacement vaut 1,5 projet de charge)
+    .sort((a, b) => {
+      const la = ld(a), lb = ld(b);
+      const away = (e: Employee) => (s.sites.length && (e.siteId ?? '') !== (site ?? '') ? 1.5 : 0);
+      return (la.main + la.recurring + away(a)) - (lb.main + lb.recurring + away(b)) || employeeOutput(s, b) - employeeOutput(s, a);
+    });
 }
 
 /** Staffe un projet selon ses besoins par métier. Utilisable manuellement (bouton) ou par la délégation. */
@@ -146,7 +152,7 @@ export function staffProject(s: GameState, p: Project, maxTeam: number, maxProje
   for (const [role, n] of Object.entries(wanted)) {
     let have = p.assigned.filter(id => employeeById(s, id)?.role === role).length;
     if (have >= n) continue;
-    const pool = freeProducers(s, role, maxProjects, p.assigned, !!p.recurring, p.recurring ? (p.work[role]?.total ?? 0) : 0);
+    const pool = freeProducers(s, role, maxProjects, p.assigned, !!p.recurring, p.recurring ? (p.work[role]?.total ?? 0) : 0, p.siteId);
     while (have < n && pool.length) {
       // un responsable peu compétent choisit parfois une personne moins adaptée
       const pick = sloppiness > 0 && pool.length > 1 && chance(s, sloppiness) ? pool.pop()! : pool.shift()!;
@@ -276,7 +282,13 @@ function runHR(s: GameState, head: Employee) {
   const r = s.delegation.rh;
   const items: string[] = [];
   const counts = headcountByRole(s);
-  const pending = (role: string) => s.candidates.filter(c => c.role === role && c.status === 'offre').length;
+  // les candidats des campagnes d'agences dirigées sont traités par leur directeur
+  const agencyCamps = new Set(s.recruitments.filter(x => x.siteId && s.sites.find(y => y.id === x.siteId)?.directorId).map(x => x.id));
+  const ours = (c: { campaignId: string }) => !agencyCamps.has(c.campaignId);
+  const pending = (role: string) => s.candidates.filter(c => c.role === role && c.status === 'offre' && ours(c)).length;
+  // agences dont le directeur recrute lui-même : leurs équipes, leur charge et leurs postes sortent du périmètre du siège
+  const directed = s.sites.filter(x => x.policy.recruit && director(s, x));
+  const dirIds = new Set(directed.map(x => x.id));
   // effectif visé : plan de charge pour les métiers de production (mode « charge »), cibles fixées sinon
   const targets: Record<string, number> = { ...r.targets };
   const needs = r.mode === 'charge' ? staffingNeeds(s, r.loadMax / 100) : [];
@@ -288,9 +300,14 @@ function runHR(s: GameState, head: Employee) {
     const founder = founderProduces(s) && s.employees.some(e => e.isFounder && e.role === n.role) ? 1 : 0;
     targets[n.role] = (over && r.streak[n.role] < 10 ? n.staff + n.arriving : n.needed) - founder;
   }
+  if (r.mode === 'charge') for (const site of directed) for (const n of siteNeeds(s, site)) {
+    if (targets[n.role] !== undefined) targets[n.role] = Math.max(0, targets[n.role] - n.needed);
+    counts[n.role] = (counts[n.role] ?? 0) - n.staff - n.arriving;
+  }
   const deficit = (role: string) => (targets[role] ?? 0) - (counts[role] ?? 0) - pending(role);
   // plus de bureau libre : inutile de recruter, on prévient une fois par mois
-  const noDesk = s.employees.length + s.candidates.filter(c => c.status === 'offre').length >= deskCapacity(s);
+  const hqDesks = deskCapacity(s) - directed.reduce((a, x) => a + x.desks, 0);
+  const noDesk = s.employees.filter(e => !e.siteId || !dirIds.has(e.siteId)).length + s.candidates.filter(c => c.status === 'offre' && ours(c)).length >= hqDesks;
   if (noDesk && Object.keys(targets).some(k => deficit(k) > 0)) {
     if (s.day - (r.lastDeskAlert ?? -99) >= 30) {
       r.lastDeskAlert = s.day;
@@ -299,13 +316,13 @@ function runHR(s: GameState, head: Employee) {
     }
   }
   // 1. entretiens pour les métiers en déficit
-  for (const c of s.candidates.filter(c => !noDesk && c.status === 'disponible' && !c.interviewed && deficit(c.role) > 0)) {
+  for (const c of s.candidates.filter(c => !noDesk && ours(c) && c.status === 'disponible' && !c.interviewed && deficit(c.role) > 0)) {
     if (chance(s, throughput(head)) && interviewCandidate(s, c.id).ok) items.push(`entretien ${c.firstName} ${c.lastName}`);
   }
   // 2. offres aux meilleurs candidats évalués (rapport compétence / prétentions)
-  const roles = Array.from(new Set(s.candidates.filter(c => c.status === 'disponible' && c.interviewed).map(c => c.role)));
+  const roles = Array.from(new Set(s.candidates.filter(c => ours(c) && c.status === 'disponible' && c.interviewed).map(c => c.role)));
   for (const role of roles) {
-    const pool = s.candidates.filter(c => c.role === role && c.status === 'disponible' && c.interviewed).sort((a, b) => b.skill / b.expectedSalary - a.skill / a.expectedSalary);
+    const pool = s.candidates.filter(c => ours(c) && c.role === role && c.status === 'disponible' && c.interviewed).sort((a, b) => b.skill / b.expectedSalary - a.skill / a.expectedSalary);
     for (const c of pool) {
       if (noDesk) break;
       if (deficit(role) <= 0) {
@@ -325,7 +342,7 @@ function runHR(s: GameState, head: Employee) {
   if (r.autoRecruit) {
     for (const [role, target] of Object.entries(targets)) {
       const d = Math.min(deficit(role), r.mode === 'charge' ? 2 : 99);
-      if (d <= 0 || noDesk || s.recruitments.some(x => x.role === role && x.endDay >= s.day)) continue;
+      if (d <= 0 || noDesk || s.recruitments.some(x => x.role === role && x.endDay >= s.day && !agencyCamps.has(x.id))) continue;
       const cost = recruitmentCost(s, r.channel, 15);
       if (s.cash - cost < s.cashReserve) { items.push(`recrutement ${roleName(role)} reporté (réserve de trésorerie)`); continue; }
       if (r.mode === 'charge' && s.cash - cost < s.cashReserve + metrics(s).payrollMonthly * 0.5) { items.push(`recrutement ${roleName(role)} reporté (trésorerie inférieure à la réserve + 2 semaines de salaires)`); continue; }

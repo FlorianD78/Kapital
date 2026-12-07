@@ -19,7 +19,7 @@ export function roleOptions(s: { company: { sector: any; secondarySectors: any[]
   return [...prod, ...COMMON_ROLES].filter((r, i, a) => a.findIndex(x => x.id === r.id) === i);
 }
 
-export function RecruitModal({ preset }: { preset?: { role?: string; level?: Level; positions?: number } }) {
+export function RecruitModal({ preset }: { preset?: { role?: string; level?: Level; positions?: number; siteId?: string } }) {
   const s = useGame(st => st.game!);
   const close = useGame(st => st.popModal);
   const roles = roleOptions(s);
@@ -28,9 +28,11 @@ export function RecruitModal({ preset }: { preset?: { role?: string; level?: Lev
   const [positions, setPositions] = useState(preset?.positions ?? 1);
   const [channel, setChannel] = useState<RecruitCampaign['channel']>('annonce');
   const [days, setDays] = useState(15);
-  const cost = recruitmentCost(s, channel, days);
+  const [siteId, setSiteId] = useState(preset?.siteId ?? '');
+  const [intl, setIntl] = useState(false);
+  const cost = Math.round(recruitmentCost(s, channel, days) * (intl ? 1.6 : 1) / 100) * 100;
   const salary = marketSalary(s, role, level);
-  const submit = () => { run(st => startRecruitment(st, role, level, positions, channel, days), { onOk: close }); };
+  const submit = () => { run(st => startRecruitment(st, role, level, positions, channel, days, { siteId: siteId || undefined, international: intl }), { onOk: close }); };
   return (
     <Modal title="Lancer une campagne de recrutement" icon="🧑‍💼" onClose={close}
       footer={<><Button variant="ghost" onClick={close}>Annuler</Button><Button variant="primary" onClick={submit}>Lancer ({cost ? eur(cost) : 'gratuit'})</Button></>}>
@@ -39,6 +41,12 @@ export function RecruitModal({ preset }: { preset?: { role?: string; level?: Lev
         <Field label="Niveau recherché"><Select value={level} onChange={setLevel} options={(Object.keys(LEVEL_INFO) as Level[]).map(l => ({ value: l, label: `${LEVEL_INFO[l].label} (${LEVEL_INFO[l].exp[0]}-${LEVEL_INFO[l].exp[1]} ans)` }))} /></Field>
         <Field label={`Nombre de postes : ${positions}`}><Slider value={positions} onChange={setPositions} min={1} max={10} /></Field>
         <Field label={`Durée de diffusion : ${days} jours`}><Slider value={days} onChange={setDays} min={5} max={45} /></Field>
+        {s.sites.length > 0 && <Field label="Établissement d'affectation"><Select value={siteId} onChange={setSiteId} options={[{ value: '', label: `Siège (${s.company.city})` }, ...s.sites.map(x => ({ value: x.id, label: `Agence de ${x.city}${x.international ? ' 🌍' : ''}` }))]} /></Field>}
+        {s.internationalUnlocked && (
+          <Field label="Vivier" hint="International : +50 % de candidatures, meilleurs profils ; coût ×1,6, préavis +20 j, prétentions +6 %, relocalisation 6 000 € par embauche (sauf pour une agence à l'étranger).">
+            <div className="flex gap-1.5"><Pill active={!intl} onClick={() => setIntl(false)}>National</Pill><Pill active={intl} onClick={() => setIntl(true)}>🌍 International</Pill></div>
+          </Field>
+        )}
         <div className="sm:col-span-2">
           <div className="text-xs font-medium text-slate-600 mb-1">Canal</div>
           <div className="grid sm:grid-cols-2 gap-2">
