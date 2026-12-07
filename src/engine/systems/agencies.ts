@@ -1,6 +1,6 @@
 // Agences : locaux, directeurs d'agence, équipes locales, recrutement autonome et rattachement des projets.
 import type { ActionResult, ClientCompany, Employee, GameState, Level, Project, Site, SiteFormat, SitePolicy } from '../types';
-import { book, chance, clamp, eur, notify, round, workdaysBetween } from '../core';
+import { book, chance, clamp, eur, monthIndex, notify, round, workdaysBetween } from '../core';
 import { COMFORT_COST, DESK_COST } from '../data/premises';
 import { ALL_ROLES, roleName } from '../data/sectors';
 
@@ -257,6 +257,12 @@ export function runAgencies(s: GameState) {
 export function projectSite(s: GameState, p: Project) { return siteById(s, p.siteId); }
 
 // ── Comptes par établissement et par filiale ──
+/** Mois clos tenus par établissement (les mois antérieurs à cette version n'ont pas de détail). À la clôture, le mois qui se termine compte. */
+export function closedMonths(s: GameState, includeCurrent = false) {
+  const cur = monthIndex(s.day);
+  return s.months.filter(m => m.bySite && (includeCurrent ? m.index <= cur : m.index < cur));
+}
+
 export interface EntityRow {
   key: string; name: string; kind: 'siège' | 'agence' | 'filiale';
   revenue: number; salaries: number; rent: number; purchases: number; overhead: number;
@@ -271,7 +277,7 @@ export interface EntityRow {
 /** Comptes des n derniers mois clos : contribution directe des établissements, frais de structure au siège, résultat des filiales */
 export function entityReport(s: GameState, n = 12): { rows: EntityRow[]; total: { revenue: number; result: number }; months: number } {
   // mois clos tenus par établissement (les mois antérieurs à cette version n'ont pas de détail)
-  const closed = s.months.slice(0, -1).filter(m => m.bySite).slice(-n);
+  const closed = closedMonths(s).slice(-n);
   const keys = ['hq', ...s.sites.map(x => x.id)];
   const rows: EntityRow[] = keys.map(k => {
     const site = k === 'hq' ? undefined : siteById(s, k);
@@ -303,4 +309,62 @@ export function entityReport(s: GameState, n = 12): { rows: EntityRow[]; total: 
     });
   }
   return { rows, total: { revenue: rows.reduce((a, r) => a + r.revenue, 0), result: rows.reduce((a, r) => a + r.result * (r.ownership ?? 1), 0) }, months: closed.length };
+}
+
+// ── Pilotage du groupe : alertes et classement ──
+export interface GroupAlert { key: string; level: 'danger' | 'alerte' | 'info'; text: string; entity: string }
+
+/** Résultats directs mensuels d'un établissement sur les mois clos détaillés */
+function siteResults(s: GameState, key: string, includeCurrent = false) {
+  return closedMonths(s, includeCurrent).map(m => {
+    const e = m.bySite![key];
+    return e ? e.revenue - e.salaries - e.rent - e.purchases - (e.transfer ?? 0) : 0;
+  });
+}
+
+export function groupAlerts(s: GameState, atClose = false): GroupAlert[] {
+  const out: GroupAlert[] = [];
+  for (const site of s.sites) {
+    const name = `Agence de ${site.city}`;
+    const r = siteResults(s, site.id, atClose).slice(-3);
+    if (r.length === 3 && r.every(x => x < 0)) out.push({ key: `ag-loss-${site.id}`, level: 'alerte', entity: name, text: `${name} : contribution négative 3 mois de suite (${eur(r.reduce((a, x) => a + x, 0), true)})` });
+    const staff = siteStaff(s, site.id).length;
+    if (!director(s, site) && staff > 0) out.push({ key: `ag-nodir-${site.id}`, level: 'alerte', entity: name, text: `${name} sans directeur (${staff} salarié${staff > 1 ? 's' : ''})` });
+    if (staff > site.desks && !s.remoteWork) out.push({ key: `ag-full-${site.id}`, level: 'alerte', entity: name, text: `${name} : ${staff} salariés pour ${site.desks} postes` });
+  }
+  for (const sub of s.subsidiaries) {
+    const h = (sub.history ?? []).slice(-3);
+    if (h.length === 3 && h.every(x => x.profit < 0)) out.push({ key: `sub-loss-${sub.id}`, level: 'alerte', entity: sub.name, text: `${sub.name} : en perte 3 mois de suite (${eur(h.reduce((a, x) => a + x.profit, 0), true)})` });
+    if (!sub.ceo) out.push({ key: `sub-noceo-${sub.id}`, level: 'info', entity: sub.name, text: `${sub.name} n'a pas de dirigeant nommé` });
+  }
+  return out;
+}
+
+/** Signale chaque nouvelle alerte de groupe une fois, à la clôture du mois */
+export function checkGroupAlerts(s: GameState) {
+  if (!s.sites.length && !s.subsidiaries.length) { s.groupAlertKeys = undefined; return; }
+  const alerts = groupAlerts(s, true).filter(a => a.level !== 'info');
+  const known = new Set(s.groupAlertKeys ?? []);
+  for (const a of alerts) if (!known.has(a.key)) notify(s, a.text, 'alerte', 'stratégie');
+  s.groupAlertKeys = alerts.map(a => a.key);
+}
+
+export interface EntityRank {
+  key: string; name: string; kind: EntityRow['kind'];
+  revenue: number; result: number; margin: number; growth: number | null; headcount: number; ownership?: number;
+  revenuePerHead: number;
+}
+
+/** Classement des entités sur le dernier trimestre clos : marge, croissance du CA par rapport au trimestre précédent */
+export function entityRanking(s: GameState): EntityRank[] {
+  const q = entityReport(s, 3).rows;
+  const six = entityReport(s, 6).rows;
+  return q.map(r => {
+    const ser = six.find(x => x.key === r.key)?.series ?? [];
+    const last = ser.slice(-3).reduce((a, x) => a + x.revenue, 0), prev = ser.length >= 6 ? ser.slice(-6, -3).reduce((a, x) => a + x.revenue, 0) : 0;
+    return {
+      key: r.key, name: r.name, kind: r.kind, revenue: r.revenue, result: r.result, margin: r.margin, headcount: r.headcount, ownership: r.ownership,
+      growth: prev > 0 ? last / prev - 1 : null, revenuePerHead: r.headcount ? r.revenue * 4 / r.headcount : 0,
+    };
+  }).sort((a, b) => b.margin - a.margin);
 }

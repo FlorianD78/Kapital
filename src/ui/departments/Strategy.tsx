@@ -104,7 +104,7 @@ export function Strategy() {
       {s.subsidiaries.length > 0 && (
         <Card title="🏢 Filiales du groupe" className="mb-4">
           <Table head={['Filiale', 'Secteur', 'Salariés', 'CA mensuel', 'Marge', 'Intégration', '']}>
-            {s.subsidiaries.map(x => <tr key={x.id}><td className="py-1.5 px-2 font-medium">{x.name}</td><td className="px-2 text-xs">{SECTOR_MAP[x.sector].short}</td><td className="px-2">{x.headcount}</td><td className="px-2 tabular-nums">{eur(x.monthlyRevenue, true)}</td><td className="px-2">{pct(x.margin, 1)}</td><td className="px-2 w-24"><Progress value={x.integration / 100} /></td><td className="px-2 text-right"><Button size="sm" variant="ghost" onClick={() => push({ type: 'confirm', title: 'Cession', text: `Céder ${x.name} ?`, onConfirm: () => run(st => sellSubsidiary(st, x.id), { confirmed: true }) })}>Céder</Button></td></tr>)}
+            {s.subsidiaries.map(x => <tr key={x.id}><td className="py-1.5 px-2 font-medium">{x.name}</td><td className="px-2 text-xs">{SECTOR_MAP[x.sector].short}</td><td className="px-2">{x.headcount}</td><td className="px-2 tabular-nums">{eur(x.monthlyRevenue, true)}</td><td className="px-2">{pct(x.margin, 1)}</td><td className="px-2 w-24"><Progress value={x.integration / 100} /></td><td className="px-2 text-right whitespace-nowrap"><Button size="sm" variant="ghost" onClick={() => open('groupe')}>Piloter</Button><Button size="sm" variant="ghost" onClick={() => push({ type: 'confirm', title: 'Cession', text: `Céder ${x.name} ?`, onConfirm: () => run(st => sellSubsidiary(st, x.id), { confirmed: true }) })}>Céder</Button></td></tr>)}
           </Table>
         </Card>
       )}

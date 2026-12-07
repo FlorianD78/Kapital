@@ -10,6 +10,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 .tabular-nums { font-variant-numeric: tabular-nums; }
+button, a, input, select, label { touch-action: manipulation; }
+.safe-top { padding-top: env(safe-area-inset-top); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+/* tableaux sur téléphone : la première colonne reste visible pendant le défilement horizontal */
+@media (max-width: 639px) {
+  .tbl td:first-child, .tbl th:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 6px 0 6px -6px rgb(15 23 42 / .18); }
+  .tbl-2 td:first-child, .tbl-2 th:first-child { width: 34px; min-width: 34px; box-shadow: none; }
+  .tbl-2 td:nth-child(2), .tbl-2 th:nth-child(2) { position: sticky; left: 34px; z-index: 1; background: #fff; box-shadow: 6px 0 6px -6px rgb(15 23 42 / .18); }
+}
+@keyframes sheetIn { from { transform: translateY(24px); opacity: 0 } to { transform: none; opacity: 1 } }
+.sheet-in { animation: sheetIn .18s ease-out; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 

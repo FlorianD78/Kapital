@@ -9,7 +9,7 @@ import { rollEvents } from './systems/events';
 import { checkObjectives, checkTier } from './systems/progression';
 import { monthlySubsidiaries, processInitiatives } from './systems/strategy';
 import { runDelegation } from './systems/delegation';
-import { runAgencies } from './systems/agencies';
+import { checkGroupAlerts, runAgencies } from './systems/agencies';
 import { compactState } from './compact';
 import { dailyWealth, monthlyWealth, yearlyWealth } from './systems/wealth';
 
@@ -27,6 +27,7 @@ export function advanceDay(s: GameState) {
     monthlySubsidiaries(s);
     monthlyWealth(s);
     closeMonth(s);
+    checkGroupAlerts(s);
     compactState(s);
     const m = s.months[s.months.length - 1];
     notify(s, `Clôture de ${m.label} : CA ${eur(m.revenue)}, résultat ${eur(m.profit)}, trésorerie ${eur(s.cash)}.`, m.profit >= 0 ? 'info' : 'alerte', 'finance', { view: 'finance' });

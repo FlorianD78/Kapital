@@ -9,6 +9,7 @@ import { addReputation, can, gainXp, gateMessage } from './progression';
 import { competitorReport } from './commercial';
 import { makeAcquisitionTarget, resolveTerritory } from '../generators';
 import { normalizeSite } from './agencies';
+import { subValue, subsidiaryMonth } from './subsidiaries';
 
 // ── Direction générale ──
 export function setPriority(s: GameState, p: CompanyPriority): ActionResult {
@@ -326,7 +327,7 @@ export function acquire(s: GameState, targetId: string, merger = false): ActionR
 export function sellSubsidiary(s: GameState, id: string): ActionResult {
   const sub = s.subsidiaries.find(x => x.id === id);
   if (!sub) return { ok: false, error: 'Filiale introuvable.' };
-  const value = round(sub.monthlyRevenue * 12 * SECTOR_MAP[sub.sector].valuationMultiple * (1 + sub.margin * 2) * sub.ownership * randRange(s, 0.85, 1.1), 1000);
+  const value = round(subValue(sub) * sub.ownership * randRange(s, 0.85, 1.1), 1000);
   book(s, value, 'Investissements', `Cession de ${sub.name}`);
   s.subsidiaries = s.subsidiaries.filter(x => x.id !== id);
   return { ok: true, message: `${sub.name} cédée pour ${eur(value)}.` };
@@ -474,20 +475,7 @@ export function processInitiatives(s: GameState) {
 
 export function monthlySubsidiaries(s: GameState) {
   let subsRevenue = 0;
-  for (const sub of s.subsidiaries) {
-    sub.integration = Math.min(100, sub.integration + 10);
-    const integ = 0.85 + sub.integration / 700;
-    const revenue = sub.monthlyRevenue * s.market.demand * integ;
-    const profit = revenue * sub.margin;
-    subsRevenue += revenue;
-    book(s, round(profit * sub.ownership), 'Filiales', `Résultat de ${sub.name}`);
-    sub.monthlyRevenue = round(sub.monthlyRevenue * (1 + sub.growth / 12 * (s.market.demand > 0.9 ? 1 : -0.5)), 100);
-    sub.margin = clamp(sub.margin + (sub.created ? 0.01 : 0.002) + randRange(s, -0.005, 0.005), -0.15, 0.25);
-    sub.headcount = Math.max(5, Math.round(sub.monthlyRevenue / 11000));
-    const idx = s.months[s.months.length - 1]?.index ?? 0;
-    (sub.history ??= []).push({ index: idx, revenue: round(revenue), profit: round(profit), headcount: sub.headcount, margin: round(sub.margin, 0.001) });
-    if (sub.history.length > 36) sub.history.splice(0, sub.history.length - 36);
-  }
+  for (const sub of s.subsidiaries) subsRevenue += subsidiaryMonth(s, sub);
   const m = s.months[s.months.length - 1];
   if (m) m.subsRevenue += round(subsRevenue);
   // offres récurrentes (abonnements)

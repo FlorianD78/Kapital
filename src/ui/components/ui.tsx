@@ -80,15 +80,16 @@ export function Modal({ title, children, onClose, width = 'max-w-2xl', footer, i
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/40 backdrop-blur-[2px] animate-[fadeIn_.15s]" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={cx('bg-slate-50 rounded-2xl shadow-2xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-[pop_.18s_ease-out]', width)}>
-        <div className="flex items-center gap-3 px-5 py-3.5 bg-white border-b border-slate-200">
+    <div className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center p-0 sm:p-6 bg-slate-900/40 backdrop-blur-[2px] animate-[fadeIn_.15s]" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      {/* téléphone : plein écran ; ordinateur : fenêtre centrée */}
+      <div className={cx('bg-slate-50 sm:rounded-2xl shadow-2xl w-full h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[92vh] flex flex-col overflow-hidden animate-[pop_.18s_ease-out] safe-top sm:pt-0', width)}>
+        <div className="flex items-center gap-3 px-4 sm:px-5 py-3 sm:py-3.5 bg-white border-b border-slate-200">
           {icon && <div className="text-xl">{icon}</div>}
           <h2 className="font-semibold text-slate-900 flex-1 min-w-0 truncate">{title}</h2>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="Fermer"><X size={18} /></button>
         </div>
-        <div className="overflow-y-auto p-5 flex-1">{children}</div>
-        {footer && <div className="px-5 py-3 bg-white border-t border-slate-200 flex justify-end gap-2 flex-wrap">{footer}</div>}
+        <div className="overflow-y-auto p-4 sm:p-5 flex-1">{children}</div>
+        {footer && <div className="px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex justify-end gap-2 flex-wrap safe-bottom">{footer}</div>}
       </div>
     </div>
   );
@@ -199,7 +200,8 @@ export function Pill({ active, onClick, children }: { active: boolean; onClick: 
 export function Table({ head, children, className }: { head: ReactNode[]; children: ReactNode; className?: string }) {
   return (
     <div className={cx('overflow-x-auto', className)}>
-      <table className="w-full text-sm">
+      {/* première colonne vide (cases à cocher) : on garde aussi la suivante visible sur téléphone */}
+      <table className={cx('tbl w-full text-sm', head[0] === '' && 'tbl-2')}>
         <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-200">{head.map((h, i) => <th key={i} className="py-2 px-2 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-100">{children}</tbody>
       </table>
